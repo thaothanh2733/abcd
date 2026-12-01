@@ -301,7 +301,9 @@ console.log('================================================================\n'
     app.includes('speakText(remainingText || text, onEnd, controlButton)') &&
     app.includes('currentAudio.pause();') &&
     app.includes('speakText(getResultSpeechText(), null, ttsBtn)') &&
-    app.includes('if (smsVoiceFlowActive || smsVoiceRecognition) cancelSmsVoiceFlow();') &&
+    app.includes('if (smsVoiceFlowActive || smsVoiceRecognition) cancelSmsVoiceFlow({ keepSpeech: true });') &&
+    app.includes('function cancelSmsVoiceFlow({ keepSpeech = false } = {})') &&
+    app.includes('if (!keepSpeech) stopSpeaking();') &&
     app.includes('function chooseVietnameseVoice(voices)') &&
     app.includes('google.*tieng viet|vi[-_]vn[-_]standard[-_]a') &&
     app.includes('hoai\\s*-?\\s*my|microsoft.*hoai\\s*-?\\s*my.*natural') &&

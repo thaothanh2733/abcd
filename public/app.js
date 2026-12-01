@@ -876,7 +876,7 @@ shareResultBtn.addEventListener('click', async () => {
 // 9. ĐỌC KẾT QUẢ BẰNG GIỌNG NÓI (TEXT-TO-SPEECH CHO NGƯỜI CAO TUỔI)
 // ==========================================================================
 ttsBtn.addEventListener('click', () => {
-  if (smsVoiceFlowActive || smsVoiceRecognition) cancelSmsVoiceFlow();
+  if (smsVoiceFlowActive || smsVoiceRecognition) cancelSmsVoiceFlow({ keepSpeech: true });
   toggleSpeech(ttsBtn);
 });
 slowRulesSpeakBtn.addEventListener('click', () => toggleSpeech(slowRulesSpeakBtn));
@@ -1583,7 +1583,7 @@ window.triggerNotificationInquiry = function ({ sender = 'Người gửi lạ', 
   smsDemoAcceptBtn.focus();
 };
 
-function cancelSmsVoiceFlow() {
+function cancelSmsVoiceFlow({ keepSpeech = false } = {}) {
   smsVoiceFlowToken += 1;
   smsVoiceFlowActive = false;
   smsVoiceStage = null;
@@ -1591,7 +1591,7 @@ function cancelSmsVoiceFlow() {
   smsVoiceCommand = null;
   smsVoiceError = null;
   stopSmsVoiceRecognition();
-  stopSpeaking();
+  if (!keepSpeech) stopSpeaking();
   pendingNotificationContent = null;
   pendingNotificationSender = null;
   if (smsDemoDialog.open) {
