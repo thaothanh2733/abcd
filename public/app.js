@@ -79,11 +79,19 @@ const linkThreatContainer = document.getElementById('linkThreatContainer');
 const linkThreatList = document.getElementById('linkThreatList');
 const openFamilyPhoneBtn = document.getElementById('openFamilyPhoneBtn');
 const familyPhoneDialog = document.getElementById('familyPhoneDialog');
+const familyNameInput = document.getElementById('familyNameInput');
 const familyPhoneInput = document.getElementById('familyPhoneInput');
 const familyPhoneStatus = document.getElementById('familyPhoneStatus');
 const saveFamilyPhoneBtn = document.getElementById('saveFamilyPhoneBtn');
 const closeFamilyPhoneBtn = document.getElementById('closeFamilyPhoneBtn');
 const familyPhoneLabel = document.getElementById('familyPhoneLabel');
+const familyContactList = document.getElementById('familyContactList');
+const chooseFamilyContactsBtn = document.getElementById('chooseFamilyContactsBtn');
+const contactPickerHint = document.getElementById('contactPickerHint');
+const emergencyRecipientsDialog = document.getElementById('emergencyRecipientsDialog');
+const emergencyRecipientList = document.getElementById('emergencyRecipientList');
+const emergencyRecipientsStatus = document.getElementById('emergencyRecipientsStatus');
+const closeEmergencyRecipientsBtn = document.getElementById('closeEmergencyRecipientsBtn');
 const slowRulesCard = document.getElementById('slowRulesCard');
 const slowRulesSpeakBtn = document.getElementById('slowRulesSpeakBtn');
 const resetBtn = document.getElementById('resetBtn');
@@ -1883,100 +1891,318 @@ window.addEventListener('DOMContentLoaded', () => {
 // ==========================================================================
 // TÍNH NĂNG MỚI: BÁO ĐỘNG CHO CON CHÁU & BẢNG TIN LỪA ĐẢO
 // ==========================================================================
-function getFamilyPhone() {
-  try {
-    return localStorage.getItem('laChanFamilyPhone') || '';
-  } catch (e) {
-    return '';
+function setFamilyPhoneStatus(message, state) {
+  if (!familyPhoneStatus) return;
+  familyPhoneStatus.textContent = message;
+  familyPhoneStatus.dataset.state = state || 'info';
+}
+
+function setEmergencyRecipientsStatus(message, state) {
+  if (!emergencyRecipientsStatus) return;
+  emergencyRecipientsStatus.textContent = message;
+  emergencyRecipientsStatus.dataset.state = state || 'info';
+}
+
+function openDialog(dialog) {
+  if (!dialog || dialog.open) return;
+  if (typeof dialog.showModal === 'function') {
+    dialog.showModal();
+  } else {
+    dialog.setAttribute('open', '');
   }
 }
 
+function closeDialog(dialog) {
+  if (!dialog) return;
+  if (typeof dialog.close === 'function') {
+    dialog.close();
+  } else {
+    dialog.removeAttribute('open');
+  }
+}
+
+function readFamilyContacts() {
+  try {
+    return FamilyContacts.load(localStorage);
+  } catch (error) {
+    console.error('Không thể đọc danh sách người thân:', error);
+    return null;
+  }
+}
+
+function renderFamilyContacts(contacts) {
+  if (!familyContactList) return;
+  while (familyContactList.firstChild) {
+    familyContactList.removeChild(familyContactList.firstChild);
+  }
+
+  contacts.forEach((contact) => {
+    const item = document.createElement('div');
+    item.className = 'family-contact-item';
+    item.setAttribute('role', 'listitem');
+
+    const details = document.createElement('div');
+    details.className = 'family-contact-details';
+    const identity = document.createElement('strong');
+    identity.textContent = contact.name || contact.phone;
+    details.appendChild(identity);
+    if (contact.name) {
+      const phone = document.createElement('span');
+      phone.textContent = contact.phone;
+      details.appendChild(phone);
+    }
+
+    const removeButton = document.createElement('button');
+    removeButton.type = 'button';
+    removeButton.className = 'family-contact-remove';
+    removeButton.textContent = 'XÓA';
+    removeButton.setAttribute('aria-label', `Xóa ${contact.name || contact.phone}`);
+    removeButton.addEventListener('click', () => {
+      const current = readFamilyContacts();
+      if (!current) {
+        setFamilyPhoneStatus('Không đọc được danh sách. Vui lòng tải lại trang rồi thử lại.', 'error');
+        return;
+      }
+      try {
+        FamilyContacts.save(localStorage, current.filter((saved) => saved.phone !== contact.phone));
+        updateFamilyPhoneUI();
+        setFamilyPhoneStatus('Đã xóa người thân khỏi danh sách.', 'success');
+      } catch (error) {
+        console.error('Không thể xóa người thân:', error);
+        setFamilyPhoneStatus('Không thể lưu thay đổi. Hãy kiểm tra dung lượng lưu trữ trên thiết bị.', 'error');
+      }
+    });
+
+    item.append(details, removeButton);
+    familyContactList.appendChild(item);
+  });
+}
+
 function updateFamilyPhoneUI() {
-  const phone = getFamilyPhone();
+  const contacts = readFamilyContacts();
+  if (!contacts) {
+    if (familyPhoneLabel) familyPhoneLabel.textContent = 'Quản lý người thân nhận báo động';
+    return null;
+  }
   if (familyPhoneLabel) {
-    familyPhoneLabel.textContent = phone ? `SĐT người thân: ${phone}` : 'Cài số điện thoại con cháu';
+    familyPhoneLabel.textContent = contacts.length
+      ? `Đã cài ${contacts.length} người thân`
+      : 'Cài người thân nhận báo động';
   }
-  if (familyPhoneInput) {
-    familyPhoneInput.value = phone;
+  renderFamilyContacts(contacts);
+  return contacts;
+}
+
+function showFamilyPhoneDialog(status, state) {
+  const contacts = updateFamilyPhoneUI();
+  setFamilyPhoneStatus(
+    status || (contacts ? '' : 'Không thể đọc danh sách người thân đã lưu. Vui lòng tải lại trang.'),
+    state || (contacts ? 'info' : 'error')
+  );
+  openDialog(familyPhoneDialog);
+}
+
+function saveFamilyContact(name, rawPhone) {
+  const phone = FamilyContacts.normalizePhone(rawPhone);
+  if (!phone) {
+    setFamilyPhoneStatus('Vui lòng nhập số điện thoại hợp lệ, gồm 7–15 chữ số.', 'error');
+    return false;
   }
+
+  const current = readFamilyContacts();
+  if (!current) {
+    setFamilyPhoneStatus('Không đọc được danh sách người thân đã lưu. Vui lòng tải lại trang.', 'error');
+    return false;
+  }
+
+  const existing = current.find((contact) => contact.phone === phone);
+  const updated = FamilyContacts.mergeContacts(current, [{ name, phone }]);
+  try {
+    FamilyContacts.save(localStorage, updated);
+  } catch (error) {
+    console.error('Không thể lưu người thân:', error);
+    setFamilyPhoneStatus('Không thể lưu danh sách. Hãy kiểm tra dung lượng lưu trữ trên thiết bị.', 'error');
+    return false;
+  }
+
+  updateFamilyPhoneUI();
+  if (familyNameInput) familyNameInput.value = '';
+  if (familyPhoneInput) familyPhoneInput.value = '';
+  setFamilyPhoneStatus(
+    existing ? 'Số này đã có trong danh sách; thông tin tên đã được cập nhật nếu có.' : 'Đã thêm người thân vào danh sách.',
+    'success'
+  );
+  return true;
+}
+
+function getContactPicker() {
+  return navigator.contacts && typeof navigator.contacts.select === 'function'
+    ? navigator.contacts
+    : null;
+}
+
+function hasAndroidContactPicker() {
+  return /LaChanAndroidApp\/1\.0/.test(navigator.userAgent);
+}
+
+async function importFamilyContactsFromDevice() {
+  if (hasAndroidContactPicker()) {
+    setFamilyPhoneStatus('Đang mở danh bạ Android. Hãy chọn một người thân để thêm.', 'info');
+    window.location.href = 'lachan://contacts/pick';
+    return;
+  }
+
+  const picker = getContactPicker();
+  if (!picker) {
+    setFamilyPhoneStatus('Trình duyệt này chưa hỗ trợ chọn danh bạ. Bạn có thể nhập tên và số thủ công.', 'error');
+    return;
+  }
+
+  try {
+    const selected = await picker.select(['name', 'tel'], { multiple: true });
+    if (!selected.length) {
+      setFamilyPhoneStatus('Bạn chưa chọn liên hệ nào.', 'info');
+      return;
+    }
+
+    const additions = [];
+    selected.forEach((entry) => {
+      const names = Array.isArray(entry.name) ? entry.name : [entry.name];
+      const name = typeof names[0] === 'string' ? names[0].trim() : '';
+      const phones = Array.isArray(entry.tel) ? entry.tel : [];
+      phones.forEach((value) => {
+        const phone = FamilyContacts.normalizePhone(value);
+        if (phone) additions.push({ name, phone });
+      });
+    });
+
+    if (!additions.length) {
+      setFamilyPhoneStatus('Liên hệ đã chọn không có số điện thoại hợp lệ.', 'error');
+      return;
+    }
+
+    const current = readFamilyContacts();
+    if (!current) {
+      setFamilyPhoneStatus('Không đọc được danh sách người thân đã lưu. Vui lòng tải lại trang.', 'error');
+      return;
+    }
+    const merged = FamilyContacts.mergeContacts(current, additions);
+    const addedCount = merged.length - current.length;
+    try {
+      FamilyContacts.save(localStorage, merged);
+    } catch (error) {
+      console.error('Không thể lưu danh bạ người thân:', error);
+      setFamilyPhoneStatus('Không thể lưu danh sách. Hãy kiểm tra dung lượng lưu trữ trên thiết bị.', 'error');
+      return;
+    }
+    updateFamilyPhoneUI();
+    setFamilyPhoneStatus(
+      addedCount ? `Đã thêm ${addedCount} số điện thoại từ danh bạ.` : 'Các số điện thoại này đã có trong danh sách.',
+      'success'
+    );
+  } catch (error) {
+    if (error && error.name === 'AbortError') {
+      setFamilyPhoneStatus('Bạn đã hủy chọn danh bạ.', 'info');
+      return;
+    }
+    console.error('Không thể chọn người thân từ danh bạ:', error);
+    setFamilyPhoneStatus('Không thể nhập danh bạ. Bạn vẫn có thể thêm tên và số điện thoại thủ công.', 'error');
+  }
+}
+
+function renderEmergencyRecipients(contacts) {
+  if (!emergencyRecipientList) return;
+  while (emergencyRecipientList.firstChild) {
+    emergencyRecipientList.removeChild(emergencyRecipientList.firstChild);
+  }
+
+  contacts.forEach((contact) => {
+    const item = document.createElement('div');
+    item.setAttribute('role', 'listitem');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'emergency-recipient-button';
+    button.setAttribute('aria-label', `Mở tin nhắn báo động cho ${contact.name || contact.phone}, số ${contact.phone}`);
+
+    const name = document.createElement('strong');
+    name.textContent = contact.name || contact.phone;
+    button.appendChild(name);
+    if (contact.name) {
+      const phone = document.createElement('span');
+      phone.textContent = contact.phone;
+      button.appendChild(phone);
+    }
+
+    button.addEventListener('click', () => {
+      const messageText = (currentResultText || textInput.value || '').trim();
+      const preview = messageText.length > 140 ? `${messageText.slice(0, 140)}...` : messageText;
+      const smsBody = `[LÁ CHẮN NGƯỜI THÂN - BÁO ĐỘNG KHẨN]\nBố/Mẹ/Ông/Bà vừa nhận được tin nhắn NGUY HIỂM CAO:\n"${preview}"\nCon/Cháu hãy gọi lại kiểm tra giúp ngay nhé!`;
+      const smsUrl = `sms:${contact.phone}?body=${encodeURIComponent(smsBody)}`;
+      closeDialog(emergencyRecipientsDialog);
+      window.location.href = smsUrl;
+    });
+    item.appendChild(button);
+    emergencyRecipientList.appendChild(item);
+  });
 }
 
 function initFamilyPhoneFeatures() {
   updateFamilyPhoneUI();
 
-  if (openFamilyPhoneBtn && familyPhoneDialog) {
-    openFamilyPhoneBtn.addEventListener('click', () => {
-      updateFamilyPhoneUI();
-      if (familyPhoneStatus) familyPhoneStatus.textContent = '';
-      if (typeof familyPhoneDialog.showModal === 'function') {
-        familyPhoneDialog.showModal();
-      } else {
-        familyPhoneDialog.setAttribute('open', '');
-      }
-    });
+  const contactPicker = getContactPicker();
+  const androidContactPicker = hasAndroidContactPicker();
+  if (chooseFamilyContactsBtn) {
+    chooseFamilyContactsBtn.hidden = !contactPicker && !androidContactPicker;
+  }
+  if (contactPickerHint) {
+    contactPickerHint.textContent = androidContactPicker
+      ? 'Android sẽ mở danh bạ để bạn chọn từng người. Ứng dụng chỉ nhận số của người được chọn, không đọc toàn bộ danh bạ.'
+      : contactPicker
+        ? 'Điện thoại chỉ chia sẻ những liên hệ bạn chọn; website không xin toàn bộ danh bạ.'
+        : 'Trình duyệt này chưa hỗ trợ chọn danh bạ. Hãy nhập tên và số điện thoại thủ công.';
   }
 
-  if (closeFamilyPhoneBtn && familyPhoneDialog) {
-    closeFamilyPhoneBtn.addEventListener('click', () => {
-      if (typeof familyPhoneDialog.close === 'function') {
-        familyPhoneDialog.close();
-      } else {
-        familyPhoneDialog.removeAttribute('open');
-      }
-    });
+  window.onNativeFamilyContactPicked = (name, phone) => saveFamilyContact(name, phone);
+  window.onNativeFamilyContactCancelled = () => setFamilyPhoneStatus('Bạn đã hủy chọn danh bạ.', 'info');
+  window.onNativeFamilyContactError = (message) => setFamilyPhoneStatus(message, 'error');
+
+  if (openFamilyPhoneBtn) {
+    openFamilyPhoneBtn.addEventListener('click', () => showFamilyPhoneDialog());
   }
 
-  if (saveFamilyPhoneBtn && familyPhoneInput) {
+  if (closeFamilyPhoneBtn) {
+    closeFamilyPhoneBtn.addEventListener('click', () => closeDialog(familyPhoneDialog));
+  }
+
+  if (saveFamilyPhoneBtn) {
     saveFamilyPhoneBtn.addEventListener('click', () => {
-      const raw = familyPhoneInput.value.trim().replace(/\s+/g, '');
-      if (!/^[0-9]{9,11}$/.test(raw)) {
-        if (familyPhoneStatus) {
-          familyPhoneStatus.style.color = '#dc2626';
-          familyPhoneStatus.textContent = 'Vui lòng nhập số điện thoại hợp lệ (9-11 chữ số).';
-        }
-        return;
-      }
-      try {
-        localStorage.setItem('laChanFamilyPhone', raw);
-      } catch (err) {
-        console.error('Không thể lưu số điện thoại:', err);
-      }
-      updateFamilyPhoneUI();
-      if (familyPhoneStatus) {
-        familyPhoneStatus.style.color = '#15803d';
-        familyPhoneStatus.textContent = '✅ Đã lưu số điện thoại người thân thành công!';
-      }
-      setTimeout(() => {
-        if (familyPhoneDialog && familyPhoneDialog.open && typeof familyPhoneDialog.close === 'function') {
-          familyPhoneDialog.close();
-        }
-      }, 1000);
+      saveFamilyContact(familyNameInput ? familyNameInput.value.trim() : '', familyPhoneInput ? familyPhoneInput.value : '');
     });
+  }
+
+  if (chooseFamilyContactsBtn) {
+    chooseFamilyContactsBtn.addEventListener('click', importFamilyContactsFromDevice);
   }
 
   if (emergencyFamilyBtn) {
     emergencyFamilyBtn.addEventListener('click', () => {
-      const phone = getFamilyPhone();
-      if (!phone) {
-        if (familyPhoneDialog) {
-          updateFamilyPhoneUI();
-          if (familyPhoneStatus) {
-            familyPhoneStatus.style.color = '#dc2626';
-            familyPhoneStatus.textContent = 'Vui lòng nhập và lưu số con cháu trước khi gửi báo động.';
-          }
-          if (typeof familyPhoneDialog.showModal === 'function') {
-            familyPhoneDialog.showModal();
-          }
-        }
+      const contacts = updateFamilyPhoneUI();
+      if (!contacts) {
+        showFamilyPhoneDialog('Không thể đọc danh sách người thân đã lưu. Vui lòng tải lại trang.', 'error');
         return;
       }
-
-      const messageText = (currentResultText || textInput.value || '').trim();
-      const preview = messageText.length > 140 ? `${messageText.slice(0, 140)}...` : messageText;
-      const smsBody = `[LÁ CHẮN NGƯỜI THÂN - BÁO ĐỘNG KHẨN]\nBố/Mẹ/Ông/Bà vừa nhận được tin nhắn NGUY HIỂM CAO:\n"${preview}"\nCon/Cháu hãy gọi lại kiểm tra giúp ngay nhé!`;
-      const smsUrl = `sms:${phone}?body=${encodeURIComponent(smsBody)}`;
-      window.location.href = smsUrl;
+      if (!contacts.length) {
+        showFamilyPhoneDialog('Hãy thêm ít nhất một người thân trước khi gửi báo động.', 'error');
+        return;
+      }
+      renderEmergencyRecipients(contacts);
+      setEmergencyRecipientsStatus('', 'info');
+      openDialog(emergencyRecipientsDialog);
     });
+  }
+
+  if (closeEmergencyRecipientsBtn) {
+    closeEmergencyRecipientsBtn.addEventListener('click', () => closeDialog(emergencyRecipientsDialog));
   }
 }
 

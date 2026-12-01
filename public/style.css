@@ -2013,6 +2013,8 @@ body.dark-mode textarea:focus-visible {
   padding: 0;
   max-width: 440px;
   width: 90%;
+  max-height: 90vh;
+  overflow-y: auto;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25);
 }
 
@@ -2034,8 +2036,16 @@ body.dark-mode textarea:focus-visible {
 .family-phone-desc {
   margin: 0 0 1rem 0;
   color: var(--muted);
-  font-size: 0.95rem;
+  font-size: 1rem;
   line-height: 1.5;
+}
+
+.family-phone-field-label,
+.family-contact-list-title {
+  display: block;
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+  font-weight: 800;
 }
 
 .family-phone-input {
@@ -2047,6 +2057,7 @@ body.dark-mode textarea:focus-visible {
   border-radius: var(--round);
   margin-bottom: 0.75rem;
   box-sizing: border-box;
+  min-height: 54px;
 }
 
 .family-phone-input:focus-visible {
@@ -2057,18 +2068,128 @@ body.dark-mode textarea:focus-visible {
 .family-phone-status {
   min-height: 1.25rem;
   margin: 0 0 1rem 0;
-  font-size: 0.9rem;
+  font-size: 1rem;
   font-weight: 700;
   color: #15803d;
 }
 
+.family-phone-status[data-state="error"] {
+  color: #b91c1c;
+}
+
+.family-phone-status[data-state="info"] {
+  color: var(--muted);
+}
+
+.contact-picker-button {
+  width: 100%;
+  min-height: 54px;
+  margin: 0 0 0.5rem;
+  border: 2px solid #0284c7;
+  border-radius: var(--round);
+  background: #eff6ff;
+  color: #075985;
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.contact-picker-button[hidden] {
+  display: none;
+}
+
+.contact-picker-hint {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.family-contact-list-title {
+  margin-top: 0.25rem;
+}
+
+.family-contact-list,
+.emergency-recipient-list {
+  display: grid;
+  gap: 0.65rem;
+  max-height: 30vh;
+  overflow-y: auto;
+  margin: 0 0 1rem;
+}
+
+.family-contact-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--surface);
+}
+
+.family-contact-details,
+.emergency-recipient-button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.family-contact-details strong,
+.emergency-recipient-button strong {
+  font-size: 1.05rem;
+}
+
+.family-contact-details span,
+.emergency-recipient-button span {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.family-contact-remove {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 0.55rem 0.75rem;
+  border: 2px solid #b91c1c;
+  border-radius: var(--round);
+  background: #fff;
+  color: #991b1b;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.emergency-recipient-button {
+  width: 100%;
+  min-height: 64px;
+  padding: 0.85rem 1rem;
+  border: 2px solid #0284c7;
+  border-radius: var(--round);
+  background: #eff6ff;
+  color: #0c4a6e;
+  text-align: left;
+  cursor: pointer;
+}
+
+.emergency-recipient-button:focus-visible,
+.family-contact-remove:focus-visible,
+.contact-picker-button:focus-visible {
+  outline: 3px solid #facc15;
+  outline-offset: 2px;
+}
+
 .family-phone-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
 }
 
 .family-phone-actions button {
   flex: 1;
+  min-width: 130px;
+  min-height: 54px;
   padding: 0.75rem 1rem;
   font-weight: 800;
   border-radius: var(--round);
@@ -2144,6 +2265,34 @@ body.dark-mode .family-phone-content {
 
 body.dark-mode .family-phone-desc {
   color: #b0b0b0;
+}
+
+body.dark-mode .contact-picker-hint,
+body.dark-mode .family-contact-details span,
+body.dark-mode .emergency-recipient-button span {
+  color: #b0b0b0;
+}
+
+body.dark-mode .contact-picker-button,
+body.dark-mode .emergency-recipient-button {
+  background: #172554;
+  border-color: #60a5fa;
+  color: #dbeafe;
+}
+
+body.dark-mode .family-contact-item {
+  background: #262626;
+  border-color: #444444;
+}
+
+body.dark-mode .family-contact-remove {
+  background: #450a0a;
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+body.dark-mode .family-phone-status[data-state="error"] {
+  color: #fca5a5;
 }
 
 body.dark-mode .family-phone-input {

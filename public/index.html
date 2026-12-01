@@ -259,13 +259,32 @@
 
   <dialog class="family-phone-dialog" id="familyPhoneDialog" aria-labelledby="familyPhoneTitle">
     <div class="family-phone-content">
-      <h2 id="familyPhoneTitle">Số điện thoại con cháu / người thân</h2>
-      <p class="family-phone-desc">Lưu số điện thoại người thân để bấm 1 chạm gửi báo động khẩn cấp khi nhận được tin nhắn lừa đảo.</p>
-      <input type="tel" id="familyPhoneInput" class="family-phone-input" placeholder="Ví dụ: 0912345678" pattern="[0-9]{10,11}">
-      <p class="family-phone-status" id="familyPhoneStatus"></p>
+      <h2 id="familyPhoneTitle">Người thân nhận báo động</h2>
+      <p class="family-phone-desc">Thêm tên và số điện thoại để dễ chọn đúng người khi cần báo động. Danh sách chỉ lưu trên thiết bị này.</p>
+      <label class="family-phone-field-label" for="familyNameInput">Tên người thân</label>
+      <input type="text" id="familyNameInput" class="family-phone-input" placeholder="Ví dụ: Con gái">
+      <label class="family-phone-field-label" for="familyPhoneInput">Số điện thoại</label>
+      <input type="tel" id="familyPhoneInput" class="family-phone-input" placeholder="Ví dụ: 0912345678" inputmode="tel" autocomplete="tel">
+      <button type="button" class="glass-button contact-picker-button" id="chooseFamilyContactsBtn" hidden>CHỌN TỪ DANH BẠ</button>
+      <p class="contact-picker-hint" id="contactPickerHint"></p>
+      <h3 class="family-contact-list-title">ĐÃ LƯU</h3>
+      <div class="family-contact-list" id="familyContactList" role="list" aria-label="Người thân đã lưu"></div>
+      <p class="family-phone-status" id="familyPhoneStatus" role="status" aria-live="polite"></p>
       <div class="family-phone-actions">
-        <button type="button" class="glass-button primary-btn" id="saveFamilyPhoneBtn">Lưu số điện thoại</button>
+        <button type="button" class="glass-button primary-btn" id="saveFamilyPhoneBtn">THÊM NGƯỜI THÂN</button>
         <button type="button" class="glass-button secondary-btn" id="closeFamilyPhoneBtn">Đóng</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="family-phone-dialog emergency-recipients-dialog" id="emergencyRecipientsDialog" aria-labelledby="emergencyRecipientsTitle">
+    <div class="family-phone-content">
+      <h2 id="emergencyRecipientsTitle">Chọn người thân nhận báo động</h2>
+      <p class="family-phone-desc">Chọn một người để mở ứng dụng nhắn tin. Bạn có thể kiểm tra lại nội dung trước khi gửi.</p>
+      <div class="emergency-recipient-list" id="emergencyRecipientList" role="list" aria-label="Chọn người nhận báo động"></div>
+      <p class="family-phone-status" id="emergencyRecipientsStatus" role="status" aria-live="polite"></p>
+      <div class="family-phone-actions">
+        <button type="button" class="glass-button secondary-btn" id="closeEmergencyRecipientsBtn">ĐÓNG</button>
       </div>
     </div>
   </dialog>
@@ -289,6 +308,7 @@
   <script src="ttsUtils.js"></script>
   <script src="ocrValidation.js"></script>
   <script src="history.js"></script>
+  <script src="familyContacts.js"></script>
   <script src="notificationBridge.js"></script>
   <script src="app.js"></script>
 </body>
