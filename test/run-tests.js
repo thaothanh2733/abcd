@@ -424,10 +424,12 @@ console.log('================================================================\n'
     app.includes('speechRecognitionStopTimer = window.setTimeout') &&
     app.includes('scheduleSpeechInputSilenceTimer(recognition)') &&
     app.includes('function stopSpeechInputSession(recognition)') &&
+    app.includes('recognition.onspeechstart = () =>') &&
+    app.includes('Safari đã phát hiện giọng nói nhưng không tạo được chữ.') &&
     app.includes('function forceFinishSpeechInput(recognition)') &&
     !app.includes('speechRecognitionRestartTimer') &&
     app.includes('function cancelFollowupSpeechInput()') &&
-    html.includes('src="app.js?v=repeatable-mobile-mic-4"');
+    html.includes('src="app.js?v=repeatable-mobile-mic-5"');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
     !app.includes('QUICK_TEST_MESSAGES') &&

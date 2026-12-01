@@ -32,6 +32,10 @@ class MockSpeechRecognition {
   emitEnd() {
     this.onend();
   }
+
+  emitSpeechStart() {
+    this.onspeechstart();
+  }
 }
 
 const timers = new Map();
@@ -76,6 +80,7 @@ const context = {
   speechRecognitionStopTimer: null,
   speechRecognitionSilenceTimer: null,
   speechRecognitionHadResult: false,
+  speechRecognitionSpeechDetected: false,
   followupRecognition: null,
   followupMicBtn: {
     classList: { remove() {} },
@@ -139,5 +144,8 @@ assert.match(speechInputStatus.textContent, /Chưa nghe thấy giọng nói/);
 
 clickMic();
 assert.equal(recognitions.length, 3, 'The mic should remain reusable after an empty attempt');
+recognitions[2].emitSpeechStart();
+recognitions[2].emitEnd();
+assert.match(speechInputStatus.textContent, /Safari đã phát hiện giọng nói nhưng không tạo được chữ/);
 
-console.log('ĐẠT: Micro chính nghe lặp lại, tự kết thúc khi im lặng và phục hồi sau phiên bị treo.');
+console.log('ĐẠT: Micro phân biệt được mở micro, phát hiện giọng nói và nhận dạng thành chữ.');

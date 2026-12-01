@@ -32,6 +32,7 @@ let speechRecognitionError = null;
 let speechRecognitionStopTimer = null;
 let speechRecognitionSilenceTimer = null;
 let speechRecognitionHadResult = false;
+let speechRecognitionSpeechDetected = false;
 let followupRecognition = null;
 let followupRequestSequence = 0;
 let followupRequestInProgress = false;
@@ -1606,9 +1607,7 @@ function setListeningState(listening) {
 function finishSpeechInput() {
  setListeningState(false);
 
- if (speechRecognitionError === 'no-speech' && !speechRecognitionHadResult) {
-   speechInputStatus.textContent = 'Chưa nghe thấy giọng nói. Hãy thử bấm NÓI lại hoặc nhập nội dung.';
- } else if (speechRecognitionResult) {
+ if (speechRecognitionHadResult) {
    textInput.value = speechRecognitionResult;
    updateCharCount();
    speechInputStatus.textContent = 'Đã ghi lại nội dung. Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.';
@@ -1621,10 +1620,17 @@ function finishSpeechInput() {
    speechInputStatus.textContent = 'Không kết nối được dịch vụ nhận dạng. Hãy thử lại khi có mạng hoặc dùng micro trên bàn phím.';
    textInput.focus();
  } else if (speechRecognitionError === 'no-speech') {
-   speechInputStatus.textContent = 'Chưa nghe thấy giọng nói. Hãy chạm vào ô nhập rồi dùng micro trên bàn phím.';
-   textInput.focus();
+   speechInputStatus.textContent = 'Chưa nghe thấy giọng nói. Hãy thử bấm NÓI lại hoặc nhập nội dung.';
  } else if (speechRecognitionError === 'aborted') {
    speechInputStatus.textContent = 'Chưa nhận được giọng nói. Hãy thử lại hoặc dùng micro trên bàn phím.';
+ } else if (speechRecognitionError === 'no-match') {
+   speechInputStatus.textContent = 'Micro đã nhận âm thanh nhưng chưa nhận ra chữ. Hãy nói chậm và rõ hơn.';
+   textInput.focus();
+ } else if (speechRecognitionSpeechDetected) {
+   speechInputStatus.textContent = 'Safari đã phát hiện giọng nói nhưng không tạo được chữ. Hãy chạm ô nhập rồi dùng biểu tượng micro trên bàn phím.';
+   textInput.focus();
+ } else if (!speechRecognitionHadResult) {
+   speechInputStatus.textContent = 'Chưa nghe thấy giọng nói. Hãy thử bấm NÓI lại hoặc nhập nội dung.';
  } else {
    speechInputStatus.textContent = 'Chưa nhận được nội dung. Bạn hãy thử nói lại hoặc dán tin nhắn.';
  }
@@ -1641,14 +1647,14 @@ function clearSpeechInputTimers() {
  }
 }
 
-function scheduleSpeechInputSilenceTimer(recognition) {
+function scheduleSpeechInputSilenceTimer(recognition, timeoutOverride) {
  if (speechRecognitionSilenceTimer) {
    window.clearTimeout(speechRecognitionSilenceTimer);
  }
- const idleLimit = speechRecognitionHadResult ? 2500 : 10000;
+ const idleLimit = timeoutOverride || (speechRecognitionHadResult ? 2500 : 10000);
  speechRecognitionSilenceTimer = window.setTimeout(() => {
    if (speechRecognition !== recognition) return;
-   if (!speechRecognitionHadResult && !speechRecognitionError) {
+   if (!speechRecognitionHadResult && !speechRecognitionSpeechDetected && !speechRecognitionError) {
      speechRecognitionError = 'no-speech';
    }
    stopSpeechInputSession(recognition);
@@ -1671,6 +1677,7 @@ function startSpeechInputSession(previousText = '') {
  speechRecognition = recognition;
  speechRecognitionError = null;
  speechRecognitionHadResult = false;
+ speechRecognitionSpeechDetected = false;
  setListeningState(true);
  speechInputStatus.textContent = previousText
    ? 'Đang nghe tiếp. Nội dung bạn nói sẽ được nối vào ô nhập.'
@@ -1690,9 +1697,43 @@ function startSpeechInputSession(previousText = '') {
    scheduleSpeechInputSilenceTimer(recognition);
  };
 
+ recognition.onstart = () => {
+   if (speechRecognition === recognition) {
+     speechInputStatus.textContent = 'Safari đã mở micro. Hãy nói để chữ xuất hiện trong ô nhập.';
+   }
+ };
+
+ recognition.onaudiostart = () => {
+   if (speechRecognition === recognition) {
+     speechInputStatus.textContent = 'Micro đang thu âm. Hãy nói rõ vào điện thoại.';
+   }
+ };
+
+ recognition.onspeechstart = () => {
+   if (speechRecognition !== recognition) return;
+   speechRecognitionSpeechDetected = true;
+   speechInputStatus.textContent = 'Đã phát hiện giọng nói, đang chuyển thành chữ...';
+   scheduleSpeechInputSilenceTimer(recognition, 10000);
+ };
+
+ recognition.onspeechend = () => {
+   if (speechRecognition !== recognition) return;
+   speechInputStatus.textContent = 'Đã ngừng nói, đang hoàn tất nhận dạng...';
+   scheduleSpeechInputSilenceTimer(recognition, 2500);
+ };
+
+ recognition.onnomatch = () => {
+   if (speechRecognition === recognition) {
+     speechRecognitionError = 'no-match';
+     speechInputStatus.textContent = 'Micro đã nhận âm thanh nhưng chưa nhận ra từ nào.';
+   }
+ };
+
  recognition.onerror = (event) => {
    if (speechRecognition !== recognition) return;
-   speechRecognitionError = event.error;
+   speechRecognitionError = event.error === 'no-speech' && speechRecognitionSpeechDetected
+     ? 'no-match'
+     : event.error;
    if (event.error === 'not-allowed') {
      speechInputStatus.textContent = 'Micro chưa được cấp quyền. Hãy cho phép dùng micro trong cài đặt trình duyệt.';
    } else if (event.error === 'service-not-allowed') {
@@ -1708,10 +1749,15 @@ function startSpeechInputSession(previousText = '') {
    if (speechRecognition !== recognition) return;
    speechRecognition = null;
    clearSpeechInputTimers();
-   if (!speechRecognitionHadResult && !speechRecognitionError) {
+   if (!speechRecognitionHadResult && !speechRecognitionSpeechDetected && !speechRecognitionError) {
      speechRecognitionError = 'no-speech';
    }
    recognition.onresult = null;
+   recognition.onstart = null;
+   recognition.onaudiostart = null;
+   recognition.onspeechstart = null;
+   recognition.onspeechend = null;
+   recognition.onnomatch = null;
    recognition.onerror = null;
    recognition.onend = null;
    finishSpeechInput();
@@ -1737,10 +1783,15 @@ function forceFinishSpeechInput(recognition) {
  speechRecognition = null;
  if (speechRecognitionEngine === recognition) speechRecognitionEngine = null;
  clearSpeechInputTimers();
- if (!speechRecognitionHadResult && !speechRecognitionError) {
+ if (!speechRecognitionHadResult && !speechRecognitionSpeechDetected && !speechRecognitionError) {
    speechRecognitionError = 'no-speech';
  }
  recognition.onresult = null;
+ recognition.onstart = null;
+ recognition.onaudiostart = null;
+ recognition.onspeechstart = null;
+ recognition.onspeechend = null;
+ recognition.onnomatch = null;
  recognition.onerror = null;
  recognition.onend = null;
  try {
@@ -1786,11 +1837,17 @@ function cancelSpeechInput() {
   speechRecognitionResult = '';
   speechRecognitionError = null;
  speechRecognitionHadResult = false;
+ speechRecognitionSpeechDetected = false;
   setListeningState(false);
   speechInputStatus.textContent = '';
  if (recognition) {
    if (speechRecognitionEngine === recognition) speechRecognitionEngine = null;
    recognition.onresult = null;
+   recognition.onstart = null;
+   recognition.onaudiostart = null;
+   recognition.onspeechstart = null;
+   recognition.onspeechend = null;
+   recognition.onnomatch = null;
    recognition.onerror = null;
    recognition.onend = null;
    try {
