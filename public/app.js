@@ -28,8 +28,7 @@ let speechBoundaryOffset = 0;
 let speechRecognition = null;
 let speechRecognitionResult = '';
 let speechRecognitionError = null;
-let speechRecognitionRestartTimer = null;
-let speechRecognitionStopRequested = false;
+let speechRecognitionStopTimer = null;
 let followupRecognition = null;
 let followupRequestSequence = 0;
 let followupRequestInProgress = false;
@@ -1602,7 +1601,6 @@ function setListeningState(listening) {
 }
 
 function finishSpeechInput() {
- speechRecognitionStopRequested = false;
  setListeningState(false);
 
  if (speechRecognitionResult) {
@@ -1638,13 +1636,13 @@ function startSpeechInputSession(previousText = '') {
    return;
  }
 
+ recognition.continuous = false;
  speechRecognition = recognition;
- let sessionHasTranscript = false;
  speechRecognitionError = null;
  setListeningState(true);
  speechInputStatus.textContent = previousText
    ? 'Đang nghe tiếp. Nội dung bạn nói sẽ được nối vào ô nhập.'
-   : 'Đang nghe. Hãy nói chậm, từng câu ngắn; chạm lần nữa để kết thúc.';
+   : 'Đang nghe. Nói một lượt ngắn; micro sẽ tự dừng khi bạn ngừng nói.';
 
  recognition.onresult = (event) => {
    if (speechRecognition !== recognition) return;
@@ -1652,9 +1650,7 @@ function startSpeechInputSession(previousText = '') {
    for (let index = 0; index < event.results.length; index += 1) {
      transcript += event.results[index][0].transcript;
    }
-   const currentTranscript = transcript.trim();
-   if (currentTranscript) sessionHasTranscript = true;
-   speechRecognitionResult = [previousText, currentTranscript].filter(Boolean).join(' ');
+   speechRecognitionResult = [previousText, transcript.trim()].filter(Boolean).join(' ');
    textInput.value = speechRecognitionResult;
    updateCharCount();
  };
@@ -1676,16 +1672,9 @@ function startSpeechInputSession(previousText = '') {
  recognition.onend = () => {
    if (speechRecognition !== recognition) return;
    speechRecognition = null;
-   if (!speechRecognitionStopRequested &&
-       !speechRecognitionError &&
-       sessionHasTranscript) {
-     speechRecognitionRestartTimer = window.setTimeout(() => {
-       speechRecognitionRestartTimer = null;
-       if (!speechRecognitionStopRequested) {
-         startSpeechInputSession(speechRecognitionResult);
-       }
-     }, 250);
-     return;
+   if (speechRecognitionStopTimer) {
+     window.clearTimeout(speechRecognitionStopTimer);
+     speechRecognitionStopTimer = null;
    }
    finishSpeechInput();
  };
@@ -1702,48 +1691,53 @@ function startSpeechInputSession(previousText = '') {
  }
 }
 
+function forceFinishSpeechInput(recognition) {
+ if (speechRecognition !== recognition) return;
+ speechRecognition = null;
+ if (speechRecognitionStopTimer) {
+   window.clearTimeout(speechRecognitionStopTimer);
+   speechRecognitionStopTimer = null;
+ }
+ recognition.onresult = null;
+ recognition.onerror = null;
+ recognition.onend = null;
+ try {
+   recognition.abort();
+ } catch (error) {
+   console.warn('Không thể hủy phiên nhận dạng giọng nói:', error);
+ }
+ finishSpeechInput();
+}
+
 speechInputBtn.addEventListener('click', () => {
- if (speechRecognition || speechRecognitionRestartTimer) {
-   speechRecognitionStopRequested = true;
-   if (speechRecognitionRestartTimer) {
-     window.clearTimeout(speechRecognitionRestartTimer);
-     speechRecognitionRestartTimer = null;
-     finishSpeechInput();
-     return;
-   }
+ if (speechRecognition) {
+   const recognition = speechRecognition;
+   speechInputStatus.textContent = 'Đang kết thúc nghe...';
+   speechRecognitionStopTimer = window.setTimeout(() => {
+     forceFinishSpeechInput(recognition);
+   }, 1800);
    try {
-     speechRecognition.stop();
+     recognition.stop();
    } catch (error) {
      console.error('Không thể dừng nhận dạng giọng nói:', error);
-     const recognition = speechRecognition;
-     speechRecognition = null;
-     if (recognition) {
-       try {
-         recognition.abort();
-       } catch (abortError) {
-         console.warn('Không thể hủy phiên nhận dạng giọng nói:', abortError);
-       }
-     }
-     finishSpeechInput();
+     forceFinishSpeechInput(recognition);
    }
     return;
   }
 
  cancelFollowupSpeechInput();
  stopSpeaking();
- speechRecognitionStopRequested = false;
-  speechRecognitionResult = '';
+ speechRecognitionResult = textInput.value.trim();
   speechRecognitionError = null;
- startSpeechInputSession();
+ startSpeechInputSession(speechRecognitionResult);
 });
 
 function cancelSpeechInput() {
   const recognition = speechRecognition;
- if (speechRecognitionRestartTimer) {
-   window.clearTimeout(speechRecognitionRestartTimer);
-   speechRecognitionRestartTimer = null;
+ if (speechRecognitionStopTimer) {
+   window.clearTimeout(speechRecognitionStopTimer);
+   speechRecognitionStopTimer = null;
  }
- speechRecognitionStopRequested = true;
   speechRecognition = null;
   speechRecognitionResult = '';
   speechRecognitionError = null;

@@ -415,12 +415,12 @@ console.log('================================================================\n'
     app.indexOf('function startSpeechInputSession('),
     app.indexOf('function cancelSpeechInput()')
   );
-  const hasRepeatableSpeechInput = speechInputHandler.includes('sessionHasTranscript') &&
-    speechInputHandler.includes('speechRecognitionRestartTimer = window.setTimeout') &&
-    speechInputHandler.includes('startSpeechInputSession(speechRecognitionResult)') &&
-    app.includes('let speechRecognitionRestartTimer = null') &&
-    !app.includes('speechInputRestartTimer') &&
-    app.includes('speechRecognitionStopRequested = true') &&
+  const hasRepeatableSpeechInput = speechInputHandler.includes('recognition.continuous = false') &&
+    speechInputHandler.includes('speechRecognitionResult = textInput.value.trim()') &&
+    app.includes('let speechRecognitionStopTimer = null') &&
+    app.includes('speechRecognitionStopTimer = window.setTimeout') &&
+    app.includes('function forceFinishSpeechInput(recognition)') &&
+    !app.includes('speechRecognitionRestartTimer') &&
     app.includes('function cancelFollowupSpeechInput()');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
