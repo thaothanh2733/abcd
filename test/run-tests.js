@@ -275,7 +275,8 @@ console.log('================================================================\n'
     app.includes("speechInputBtn.textContent = listening") &&
     app.includes("'🎙️ BẤM ĐỂ NÓI'") &&
     app.includes('speechRecognitionError') &&
-    app.includes('biểu tượng micro trên bàn phím') &&
+    html.includes('id="keyboardDictationBtn"') &&
+    app.includes('keyboardDictationBtn.addEventListener') &&
     app.includes('Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.') &&
     app.includes("handleAnalyze({ voiceDemo: true, smsVoiceFlowToken: flowToken })") &&
     app.includes('function classifySmsVoiceCommand') &&
@@ -419,17 +420,22 @@ console.log('================================================================\n'
     speechInputHandler.includes('speechRecognitionResult = textInput.value.trim()') &&
   app.includes('let speechRecognitionEngine = null') &&
   app.includes('speechRecognitionEngine || createSpeechRecognition()') &&
+  app.includes('function delaySpeechInputRearm()') &&
+  app.includes('SPEECH_INPUT_REARM_DELAY = 2000') &&
+  app.includes('keyboardDictationBtn.addEventListener') &&
     app.includes('let speechRecognitionStopTimer = null') &&
     app.includes('let speechRecognitionSilenceTimer = null') &&
     app.includes('speechRecognitionStopTimer = window.setTimeout') &&
     app.includes('scheduleSpeechInputSilenceTimer(recognition)') &&
     app.includes('function stopSpeechInputSession(recognition)') &&
     app.includes('recognition.onspeechstart = () =>') &&
-    app.includes('Safari đã phát hiện giọng nói nhưng không tạo được chữ.') &&
+    app.includes('Safari phát hiện giọng nói nhưng không tạo được chữ.') &&
     app.includes('function forceFinishSpeechInput(recognition)') &&
     !app.includes('speechRecognitionRestartTimer') &&
     app.includes('function cancelFollowupSpeechInput()') &&
-    html.includes('src="app.js?v=repeatable-mobile-mic-5"');
+    html.includes('id="keyboardDictationBtn"') &&
+    html.includes('src="app.js?v=repeatable-mobile-mic-7"') &&
+    css.includes('#keyboardDictationBtn[hidden]');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
     !app.includes('QUICK_TEST_MESSAGES') &&

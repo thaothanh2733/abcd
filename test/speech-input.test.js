@@ -41,8 +41,10 @@ class MockSpeechRecognition {
 const timers = new Map();
 let nextTimerId = 0;
 const buttonListeners = {};
+const keyboardButtonListeners = {};
 const buttonClasses = new Set();
 const speechInputBtn = {
+  disabled: false,
   classList: {
     add(name) { buttonClasses.add(name); },
     remove(name) { buttonClasses.delete(name); },
@@ -56,10 +58,15 @@ const speechInputBtn = {
 };
 const textInput = {
   value: '',
-  focus() {},
+  focusCount: 0,
+  focus() { this.focusCount += 1; },
   scrollIntoView() {}
 };
 const speechInputStatus = { textContent: '' };
+const keyboardDictationBtn = {
+  hidden: true,
+  addEventListener(name, listener) { keyboardButtonListeners[name] = listener; }
+};
 const context = {
   window: {
     SpeechRecognition: MockSpeechRecognition,
@@ -72,6 +79,7 @@ const context = {
   },
   speechInputBtn,
   speechInputStatus,
+  keyboardDictationBtn,
   textInput,
   speechRecognition: null,
   speechRecognitionEngine: null,
@@ -81,6 +89,8 @@ const context = {
   speechRecognitionSilenceTimer: null,
   speechRecognitionHadResult: false,
   speechRecognitionSpeechDetected: false,
+  speechRecognitionCooldownTimer: null,
+  SPEECH_INPUT_REARM_DELAY: 2000,
   followupRecognition: null,
   followupMicBtn: {
     classList: { remove() {} },
@@ -94,7 +104,15 @@ const context = {
 
 vm.createContext(context);
 vm.runInContext(app.slice(sourceStart, sourceEnd), context);
-const clickMic = () => buttonListeners.click();
+const clickMic = () => {
+  if (!speechInputBtn.disabled) buttonListeners.click();
+};
+const runNextTimer = () => {
+  const [id, callback] = [...timers.entries()][0];
+  assert.notEqual(id, undefined, 'A timer should be pending');
+  timers.delete(id);
+  callback();
+};
 const isListening = () => buttonClasses.has('is-listening');
 
 clickMic();
@@ -102,14 +120,17 @@ assert.equal(recognitions.length, 1);
 assert.equal(recognitions[0].continuous, false, 'Each tap should create a finite listening session');
 recognitions[0].emitResult('Ngày xưa xưa');
 assert.equal(textInput.value, 'Ngày xưa xưa', 'Transcription should appear while listening');
-const [silenceTimerId, silenceFallback] = [...timers.entries()][0];
-timers.delete(silenceTimerId);
-silenceFallback();
+runNextTimer();
 assert.equal(recognitions[0].stopCalled, true, 'Silence should end the recognizer gracefully');
 assert.equal(recognitions[0].abortCalled, undefined, 'Silence should not abort a healthy recognizer');
 recognitions[0].emitEnd();
 assert.equal(isListening(), false, 'The mic should return to idle after silence');
 assert.match(speechInputStatus.textContent, /Đã ghi lại nội dung/);
+assert.equal(speechInputBtn.disabled, true, 'The mic should wait for Safari to release the audio session');
+clickMic();
+assert.equal(recognitions.length, 1, 'A tap during cleanup must not start another session');
+runNextTimer();
+assert.equal(speechInputBtn.disabled, false);
 
 clickMic();
 assert.equal(recognitions.length, 1, 'A second tap should reuse Safari’s ended recognition engine');
@@ -117,35 +138,39 @@ recognitions[0].emitResult('tiếp tục');
 assert.equal(textInput.value, 'Ngày xưa xưa tiếp tục', 'The next phrase should append to the first');
 recognitions[0].emitEnd();
 assert.equal(isListening(), false);
+runNextTimer();
 
 clickMic();
 assert.equal(recognitions.length, 1);
 recognitions[0].emitResult('lượt thứ ba');
 clickMic();
 assert.equal(recognitions[0].stopCalled, true, 'Tapping during listening should request a graceful stop');
-const [stopTimerId, stopFallback] = [...timers.entries()][0];
-timers.delete(stopTimerId);
-stopFallback();
+runNextTimer();
 assert.equal(recognitions[0].abortCalled, true, 'A stuck stop should abort and release the recognizer');
 assert.equal(isListening(), false, 'A stuck stop should not leave the button in listening state');
+runNextTimer();
 
 clickMic();
 assert.equal(recognitions.length, 2, 'A forced abort should use a fresh recognizer next time');
-const [idleTimerId, idleFallback] = [...timers.entries()][0];
-timers.delete(idleTimerId);
-idleFallback();
+runNextTimer();
 assert.equal(recognitions[1].stopCalled, true, 'No speech should also end gracefully first');
-const [emptyStopTimerId, emptyStopFallback] = [...timers.entries()][0];
-timers.delete(emptyStopTimerId);
-emptyStopFallback();
+runNextTimer();
 assert.equal(recognitions[1].abortCalled, true, 'An idle mic should release when no speech is detected');
 assert.equal(isListening(), false);
-assert.match(speechInputStatus.textContent, /Chưa nghe thấy giọng nói/);
+assert.match(speechInputStatus.textContent, /không nhận được giọng nói/);
+assert.equal(keyboardDictationBtn.hidden, false, 'A fallback should be offered when Safari returns no speech');
+runNextTimer();
 
 clickMic();
 assert.equal(recognitions.length, 3, 'The mic should remain reusable after an empty attempt');
 recognitions[2].emitSpeechStart();
 recognitions[2].emitEnd();
-assert.match(speechInputStatus.textContent, /Safari đã phát hiện giọng nói nhưng không tạo được chữ/);
+assert.match(speechInputStatus.textContent, /Safari phát hiện giọng nói nhưng không tạo được chữ/);
+assert.equal(keyboardDictationBtn.hidden, false);
+keyboardButtonListeners.click();
+assert.equal(textInput.focusCount, 1, 'The fallback should focus the input for iPhone keyboard dictation');
+assert.equal(keyboardDictationBtn.hidden, true);
+assert.match(speechInputStatus.textContent, /Chạm biểu tượng micro trên bàn phím/);
+runNextTimer();
 
 console.log('ĐẠT: Micro phân biệt được mở micro, phát hiện giọng nói và nhận dạng thành chữ.');
