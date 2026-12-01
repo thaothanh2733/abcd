@@ -73,6 +73,8 @@ const context = {
   speechRecognitionResult: '',
   speechRecognitionError: null,
   speechRecognitionStopTimer: null,
+  speechRecognitionSilenceTimer: null,
+  speechRecognitionHadResult: false,
   followupRecognition: null,
   followupMicBtn: {
     classList: { remove() {} },
@@ -94,8 +96,12 @@ assert.equal(recognitions.length, 1);
 assert.equal(recognitions[0].continuous, false, 'Each tap should create a finite listening session');
 recognitions[0].emitResult('Ngày xưa xưa');
 assert.equal(textInput.value, 'Ngày xưa xưa', 'Transcription should appear while listening');
-recognitions[0].emitEnd();
-assert.equal(isListening(), false, 'The mic should return to idle when one phrase ends');
+const [silenceTimerId, silenceFallback] = [...timers.entries()][0];
+timers.delete(silenceTimerId);
+silenceFallback();
+assert.equal(recognitions[0].abortCalled, true, 'Silence should release a recognizer that does not end itself');
+assert.equal(isListening(), false, 'The mic should return to idle after silence');
+assert.match(speechInputStatus.textContent, /Đã ghi lại nội dung/);
 
 clickMic();
 assert.equal(recognitions.length, 2, 'A second tap should start a fresh recognizer');
@@ -117,5 +123,14 @@ assert.equal(isListening(), false, 'A stuck stop should not leave the button in 
 
 clickMic();
 assert.equal(recognitions.length, 4, 'The mic should work again after stop recovery');
+const [idleTimerId, idleFallback] = [...timers.entries()][0];
+timers.delete(idleTimerId);
+idleFallback();
+assert.equal(recognitions[3].abortCalled, true, 'An idle mic should release when no speech is detected');
+assert.equal(isListening(), false);
+assert.match(speechInputStatus.textContent, /Chưa nghe thấy giọng nói/);
 
-console.log('ĐẠT: Micro chính nghe lặp lại, nối tiếp nội dung và tự thoát nếu phiên dừng bị treo.');
+clickMic();
+assert.equal(recognitions.length, 5, 'The mic should remain reusable after an empty attempt');
+
+console.log('ĐẠT: Micro chính nghe lặp lại, tự kết thúc khi im lặng và phục hồi sau phiên bị treo.');

@@ -29,6 +29,8 @@ let speechRecognition = null;
 let speechRecognitionResult = '';
 let speechRecognitionError = null;
 let speechRecognitionStopTimer = null;
+let speechRecognitionSilenceTimer = null;
+let speechRecognitionHadResult = false;
 let followupRecognition = null;
 let followupRequestSequence = 0;
 let followupRequestInProgress = false;
@@ -1603,7 +1605,9 @@ function setListeningState(listening) {
 function finishSpeechInput() {
  setListeningState(false);
 
- if (speechRecognitionResult) {
+ if (speechRecognitionError === 'no-speech' && !speechRecognitionHadResult) {
+   speechInputStatus.textContent = 'Chưa nghe thấy giọng nói. Hãy thử bấm NÓI lại hoặc nhập nội dung.';
+ } else if (speechRecognitionResult) {
    textInput.value = speechRecognitionResult;
    updateCharCount();
    speechInputStatus.textContent = 'Đã ghi lại nội dung. Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.';
@@ -1625,6 +1629,31 @@ function finishSpeechInput() {
  }
 }
 
+function clearSpeechInputTimers() {
+ if (speechRecognitionStopTimer) {
+   window.clearTimeout(speechRecognitionStopTimer);
+   speechRecognitionStopTimer = null;
+ }
+ if (speechRecognitionSilenceTimer) {
+   window.clearTimeout(speechRecognitionSilenceTimer);
+   speechRecognitionSilenceTimer = null;
+ }
+}
+
+function scheduleSpeechInputSilenceTimer(recognition) {
+ if (speechRecognitionSilenceTimer) {
+   window.clearTimeout(speechRecognitionSilenceTimer);
+ }
+ const idleLimit = speechRecognitionHadResult ? 2500 : 10000;
+ speechRecognitionSilenceTimer = window.setTimeout(() => {
+   if (speechRecognition !== recognition) return;
+   if (!speechRecognitionHadResult && !speechRecognitionError) {
+     speechRecognitionError = 'no-speech';
+   }
+   forceFinishSpeechInput(recognition);
+ }, idleLimit);
+}
+
 function startSpeechInputSession(previousText = '') {
  const recognition = createSpeechRecognition();
  if (!recognition) {
@@ -1639,6 +1668,7 @@ function startSpeechInputSession(previousText = '') {
  recognition.continuous = false;
  speechRecognition = recognition;
  speechRecognitionError = null;
+ speechRecognitionHadResult = false;
  setListeningState(true);
  speechInputStatus.textContent = previousText
    ? 'Đang nghe tiếp. Nội dung bạn nói sẽ được nối vào ô nhập.'
@@ -1650,9 +1680,12 @@ function startSpeechInputSession(previousText = '') {
    for (let index = 0; index < event.results.length; index += 1) {
      transcript += event.results[index][0].transcript;
    }
-   speechRecognitionResult = [previousText, transcript.trim()].filter(Boolean).join(' ');
+   const currentTranscript = transcript.trim();
+   if (currentTranscript) speechRecognitionHadResult = true;
+   speechRecognitionResult = [previousText, currentTranscript].filter(Boolean).join(' ');
    textInput.value = speechRecognitionResult;
    updateCharCount();
+   scheduleSpeechInputSilenceTimer(recognition);
  };
 
  recognition.onerror = (event) => {
@@ -1672,17 +1705,22 @@ function startSpeechInputSession(previousText = '') {
  recognition.onend = () => {
    if (speechRecognition !== recognition) return;
    speechRecognition = null;
-   if (speechRecognitionStopTimer) {
-     window.clearTimeout(speechRecognitionStopTimer);
-     speechRecognitionStopTimer = null;
+   clearSpeechInputTimers();
+   if (!speechRecognitionHadResult && !speechRecognitionError) {
+     speechRecognitionError = 'no-speech';
    }
+   recognition.onresult = null;
+   recognition.onerror = null;
+   recognition.onend = null;
    finishSpeechInput();
  };
 
  try {
+   scheduleSpeechInputSilenceTimer(recognition);
    recognition.start();
  } catch (error) {
    if (speechRecognition === recognition) speechRecognition = null;
+   clearSpeechInputTimers();
    speechRecognitionError = 'start-failed';
    finishSpeechInput();
    speechInputStatus.textContent = 'Không thể bật micro trực tiếp. Hãy chạm vào ô nhập rồi dùng micro trên bàn phím.';
@@ -1694,9 +1732,9 @@ function startSpeechInputSession(previousText = '') {
 function forceFinishSpeechInput(recognition) {
  if (speechRecognition !== recognition) return;
  speechRecognition = null;
- if (speechRecognitionStopTimer) {
-   window.clearTimeout(speechRecognitionStopTimer);
-   speechRecognitionStopTimer = null;
+ clearSpeechInputTimers();
+ if (!speechRecognitionHadResult && !speechRecognitionError) {
+   speechRecognitionError = 'no-speech';
  }
  recognition.onresult = null;
  recognition.onerror = null;
@@ -1713,6 +1751,13 @@ speechInputBtn.addEventListener('click', () => {
  if (speechRecognition) {
    const recognition = speechRecognition;
    speechInputStatus.textContent = 'Đang kết thúc nghe...';
+   if (speechRecognitionSilenceTimer) {
+     window.clearTimeout(speechRecognitionSilenceTimer);
+     speechRecognitionSilenceTimer = null;
+   }
+   if (speechRecognitionStopTimer) {
+     window.clearTimeout(speechRecognitionStopTimer);
+   }
    speechRecognitionStopTimer = window.setTimeout(() => {
      forceFinishSpeechInput(recognition);
    }, 1800);
@@ -1734,13 +1779,11 @@ speechInputBtn.addEventListener('click', () => {
 
 function cancelSpeechInput() {
   const recognition = speechRecognition;
- if (speechRecognitionStopTimer) {
-   window.clearTimeout(speechRecognitionStopTimer);
-   speechRecognitionStopTimer = null;
- }
+ clearSpeechInputTimers();
   speechRecognition = null;
   speechRecognitionResult = '';
   speechRecognitionError = null;
+ speechRecognitionHadResult = false;
   setListeningState(false);
   speechInputStatus.textContent = '';
  if (recognition) {

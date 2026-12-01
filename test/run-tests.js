@@ -418,10 +418,13 @@ console.log('================================================================\n'
   const hasRepeatableSpeechInput = speechInputHandler.includes('recognition.continuous = false') &&
     speechInputHandler.includes('speechRecognitionResult = textInput.value.trim()') &&
     app.includes('let speechRecognitionStopTimer = null') &&
+    app.includes('let speechRecognitionSilenceTimer = null') &&
     app.includes('speechRecognitionStopTimer = window.setTimeout') &&
+    app.includes('scheduleSpeechInputSilenceTimer(recognition)') &&
     app.includes('function forceFinishSpeechInput(recognition)') &&
     !app.includes('speechRecognitionRestartTimer') &&
-    app.includes('function cancelFollowupSpeechInput()');
+    app.includes('function cancelFollowupSpeechInput()') &&
+    html.includes('src="app.js?v=repeatable-mobile-mic-2"');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
     !app.includes('QUICK_TEST_MESSAGES') &&
