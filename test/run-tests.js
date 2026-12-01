@@ -270,7 +270,11 @@ console.log('================================================================\n'
     html.indexOf('id="ttsBtn"') < html.indexOf('class="result-body"') &&
     app.includes('window.SpeechRecognition || window.webkitSpeechRecognition') &&
     app.includes("recognition.lang = 'vi-VN'") &&
-    app.includes('shouldAnalyzeAfterSpeech') &&
+    app.includes("speechInputBtn.textContent = listening") &&
+    app.includes("'🎙️ BẤM ĐỂ NÓI'") &&
+    app.includes('speechRecognitionError') &&
+    app.includes('biểu tượng micro trên bàn phím') &&
+    app.includes('Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.') &&
     app.includes("handleAnalyze({ voiceDemo: true, smsVoiceFlowToken: flowToken })") &&
     app.includes('function classifySmsVoiceCommand') &&
     app.includes('function speakSmsDemoAlert(askToRepeat, flowToken)') &&
@@ -295,8 +299,9 @@ console.log('================================================================\n'
     app.includes('audio.onerror = fallbackToDevice') &&
     app.includes('audio.volume = 1') &&
     app.includes('speakText(remainingText || text, onEnd, controlButton)') &&
-    app.includes('if (currentAudio) currentAudio.pause()') &&
+    app.includes('currentAudio.pause();') &&
     app.includes('speakText(getResultSpeechText(), null, ttsBtn)') &&
+    app.includes('if (smsVoiceFlowActive || smsVoiceRecognition) cancelSmsVoiceFlow();') &&
     app.includes('function chooseVietnameseVoice(voices)') &&
     app.includes('google.*tieng viet|vi[-_]vn[-_]standard[-_]a') &&
     app.includes('hoai\\s*-?\\s*my|microsoft.*hoai\\s*-?\\s*my.*natural') &&
@@ -329,6 +334,13 @@ console.log('================================================================\n'
     /\.speech-input-button\s*\{\s*min-height:\s*64px;/.test(css) &&
     app.includes('window.speechSynthesis.pause()') &&
     app.includes('window.speechSynthesis.resume()') &&
+    app.includes('pausedSpeech = {') &&
+    app.includes('utterance.onboundary = (event) =>') &&
+    app.includes('speechBoundaryOffset = Math.min(utterance.text.length, event.charIndex + boundaryLength)') &&
+    html.includes('🎙️ BẤM ĐỂ NÓI') &&
+    html.includes('>HƯỚNG DẪN</button>') &&
+    !html.includes('📖 Hướng dẫn') &&
+    css.includes('.tab-btn:nth-child(3)') &&
     css.includes('.speech-input-button.is-listening') &&
     css.includes('.sms-demo-dialog') &&
     css.includes('.sms-demo-mic-status.is-listening') &&

@@ -22,9 +22,12 @@ let isSpeechActive = false;
 let activeSpeechButton = null;
 let currentUtterance = null;
 let isSpeechPaused = false;
+let pausedSpeech = null;
+let currentSpeechOnEnd = null;
+let speechBoundaryOffset = 0;
 let speechRecognition = null;
 let speechRecognitionResult = '';
-let shouldAnalyzeAfterSpeech = false;
+let speechRecognitionError = null;
 let smsVoiceRecognition = null;
 let smsVoiceStage = null;
 let smsVoiceCommand = null;
@@ -873,7 +876,7 @@ shareResultBtn.addEventListener('click', async () => {
 // 9. ĐỌC KẾT QUẢ BẰNG GIỌNG NÓI (TEXT-TO-SPEECH CHO NGƯỜI CAO TUỔI)
 // ==========================================================================
 ttsBtn.addEventListener('click', () => {
-  cancelSmsVoiceFlow();
+  if (smsVoiceFlowActive || smsVoiceRecognition) cancelSmsVoiceFlow();
   toggleSpeech(ttsBtn);
 });
 slowRulesSpeakBtn.addEventListener('click', () => toggleSpeech(slowRulesSpeakBtn));
@@ -889,16 +892,53 @@ function toggleSpeech(button = ttsBtn) {
             if (currentAudioFallback) currentAudioFallback();
           });
         }
+      } else if (pausedSpeech) {
+        const savedSpeech = pausedSpeech;
+        pausedSpeech = null;
+        const remainingText = savedSpeech.text.slice(savedSpeech.offset).trimStart();
+        if (remainingText) {
+          speakText(remainingText, savedSpeech.onEnd, savedSpeech.controlButton);
+        } else {
+          stopSpeaking();
+          if (savedSpeech.onEnd) savedSpeech.onEnd();
+        }
+        return;
       } else {
         window.speechSynthesis.resume();
       }
       isSpeechPaused = false;
       controlButton.textContent = '⏸️ Tạm dừng đọc';
     } else {
-      if (currentAudio) currentAudio.pause();
-      else window.speechSynthesis.pause();
+      if (currentAudio) {
+        currentAudio.pause();
+      } else if (currentUtterance) {
+        const utterance = currentUtterance;
+        pausedSpeech = {
+          text: utterance.text,
+          offset: Math.min(speechBoundaryOffset, utterance.text.length),
+          onEnd: currentSpeechOnEnd,
+          controlButton
+        };
+        currentUtterance = null;
+        if (speechStartTimer) {
+          window.clearTimeout(speechStartTimer);
+          speechStartTimer = null;
+        }
+        try {
+          window.speechSynthesis.cancel();
+        } catch (error) {
+          pausedSpeech = null;
+          currentUtterance = utterance;
+          console.error('Không thể dừng giọng đọc trên thiết bị:', error);
+          setSpeechPlaybackStatus(controlButton, 'Không thể tạm dừng giọng đọc trên thiết bị này.');
+          return;
+        }
+      } else {
+        window.speechSynthesis.pause();
+      }
       isSpeechPaused = true;
       controlButton.textContent = '▶️ Đọc tiếp';
+      setSpeechPlaybackStatus(controlButton, 'Đã tạm dừng. Bấm “Đọc tiếp” để tiếp tục.');
     }
     return;
   }
@@ -1071,6 +1111,8 @@ function speakText(text, onEnd, controlButton = ttsBtn) {
 
   stopSpeaking();
   activeSpeechButton = controlButton;
+  currentSpeechOnEnd = onEnd;
+  speechBoundaryOffset = 0;
   currentUtterance = new SpeechSynthesisUtterance(text);
   const utterance = currentUtterance;
   utterance.lang = 'vi-VN';
@@ -1097,6 +1139,8 @@ function speakText(text, onEnd, controlButton = ttsBtn) {
       speechStartTimer = null;
     }
     currentUtterance = null;
+    pausedSpeech = null;
+    currentSpeechOnEnd = null;
     resetSpeechState(controlButton);
     activeSpeechButton = null;
     const wasInterrupted = error === 'canceled' || error === 'interrupted';
@@ -1108,6 +1152,11 @@ function speakText(text, onEnd, controlButton = ttsBtn) {
 
   utterance.onend = () => finish();
   utterance.onerror = (event) => finish(event && event.error ? event.error : 'unknown');
+  utterance.onboundary = (event) => {
+    if (currentUtterance !== utterance || !Number.isFinite(event.charIndex)) return;
+    const boundaryLength = Number.isFinite(event.charLength) ? event.charLength : 0;
+    speechBoundaryOffset = Math.min(utterance.text.length, event.charIndex + boundaryLength);
+  };
   let hasStarted = false;
   utterance.onstart = () => {
     if (currentUtterance !== utterance) return;
@@ -1179,6 +1228,9 @@ function stopSpeaking() {
     speechStartTimer = null;
   }
   currentUtterance = null;
+  pausedSpeech = null;
+  currentSpeechOnEnd = null;
+  speechBoundaryOffset = 0;
   if (hasActiveUtterance && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
@@ -1202,26 +1254,27 @@ function setListeningState(listening) {
   speechInputBtn.classList.toggle('is-listening', listening);
   speechInputBtn.setAttribute('aria-pressed', String(listening));
   speechInputBtn.textContent = listening
-    ? '⏹️ Đang lắng nghe... Bấm để dừng'
-    : '🎙️ BẤM ĐỂ NÓI NỘI DUNG TIN';
+    ? '🎙️ ĐANG NGHE — CHẠM ĐỂ DỪNG'
+    : '🎙️ BẤM ĐỂ NÓI';
 }
 
 speechInputBtn.addEventListener('click', () => {
   if (speechRecognition) {
-    shouldAnalyzeAfterSpeech = true;
     speechRecognition.stop();
     return;
   }
 
   speechRecognition = createSpeechRecognition();
   if (!speechRecognition) {
-    speechInputStatus.textContent = 'Trình duyệt này chưa hỗ trợ nhập bằng giọng nói. Bạn có thể dán nội dung hoặc tải ảnh lên.';
+    speechInputStatus.textContent = 'Trình duyệt chưa hỗ trợ nghe trực tiếp. Hãy chạm vào ô nhập rồi chọn biểu tượng micro trên bàn phím.';
+    textInput.focus();
+    textInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return;
   }
 
   speechRecognitionResult = '';
-  shouldAnalyzeAfterSpeech = false;
-  speechInputStatus.textContent = 'Đang nghe. Hãy đọc nội dung tin nhắn sau tiếng bíp.';
+  speechRecognitionError = null;
+  speechInputStatus.textContent = 'Đang nghe. Hãy nói chậm, từng câu ngắn; chạm lần nữa để kết thúc.';
   setListeningState(true);
 
   const recognition = speechRecognition;
@@ -1238,25 +1291,41 @@ speechInputBtn.addEventListener('click', () => {
 
   recognition.onerror = (event) => {
     if (speechRecognition !== recognition) return;
-    shouldAnalyzeAfterSpeech = false;
-    speechInputStatus.textContent = event.error === 'not-allowed'
-      ? 'Bạn cần cho phép sử dụng micro trong trình duyệt để nhập bằng giọng nói.'
-      : 'Chưa nhận được giọng nói rõ. Bạn hãy thử lại hoặc dán nội dung tin nhắn.';
+    speechRecognitionError = event.error;
+    if (event.error === 'not-allowed') {
+      speechInputStatus.textContent = 'Micro chưa được cấp quyền. Hãy cho phép dùng micro trong cài đặt trình duyệt.';
+    } else if (event.error === 'service-not-allowed') {
+      speechInputStatus.textContent = 'Trình duyệt không cho dùng dịch vụ nghe trực tiếp. Hãy dùng micro trên bàn phím.';
+    } else if (event.error === 'network') {
+      speechInputStatus.textContent = 'Không kết nối được dịch vụ nhận dạng. Hãy thử lại khi có mạng hoặc dùng micro trên bàn phím.';
+    } else if (event.error !== 'aborted') {
+      speechInputStatus.textContent = 'Chưa nghe rõ giọng nói. Hãy thử lại hoặc dùng micro trên bàn phím.';
+    }
   };
 
   recognition.onend = () => {
     if (speechRecognition !== recognition) return;
-    const shouldAnalyze = shouldAnalyzeAfterSpeech;
-    shouldAnalyzeAfterSpeech = false;
     speechRecognition = null;
     setListeningState(false);
 
     if (speechRecognitionResult) {
       textInput.value = speechRecognitionResult;
       updateCharCount();
-      speechInputStatus.textContent = 'Đã nhận nội dung. Đang kiểm tra tin nhắn...';
-      if (shouldAnalyze) handleAnalyze();
-    } else if (!speechInputStatus.textContent.includes('cho phép')) {
+      speechInputStatus.textContent = 'Đã ghi lại nội dung. Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.';
+    } else if (speechRecognitionError === 'not-allowed') {
+      speechInputStatus.textContent = 'Micro chưa được cấp quyền. Hãy cho phép dùng micro trong cài đặt trình duyệt.';
+    } else if (speechRecognitionError === 'service-not-allowed') {
+      speechInputStatus.textContent = 'Trình duyệt không cho dùng dịch vụ nghe trực tiếp. Hãy dùng micro trên bàn phím.';
+      textInput.focus();
+    } else if (speechRecognitionError === 'network') {
+      speechInputStatus.textContent = 'Không kết nối được dịch vụ nhận dạng. Hãy thử lại khi có mạng hoặc dùng micro trên bàn phím.';
+      textInput.focus();
+    } else if (speechRecognitionError === 'no-speech') {
+      speechInputStatus.textContent = 'Chưa nghe thấy giọng nói. Hãy chạm vào ô nhập rồi dùng micro trên bàn phím.';
+      textInput.focus();
+    } else if (speechRecognitionError === 'aborted') {
+      speechInputStatus.textContent = 'Chưa nhận được giọng nói. Hãy thử lại hoặc dùng micro trên bàn phím.';
+    } else {
       speechInputStatus.textContent = 'Chưa nhận được nội dung. Bạn hãy thử nói lại hoặc dán tin nhắn.';
     }
   };
@@ -1266,8 +1335,9 @@ speechInputBtn.addEventListener('click', () => {
   } catch (error) {
     speechRecognition = null;
     setListeningState(false);
-    speechInputStatus.textContent = 'Không thể bật micro lúc này. Bạn hãy thử lại hoặc dán nội dung tin nhắn.';
+    speechInputStatus.textContent = 'Không thể bật micro trực tiếp. Hãy chạm vào ô nhập rồi dùng micro trên bàn phím.';
     console.error('Không thể bắt đầu nhận dạng giọng nói:', error);
+    textInput.focus();
   }
 });
 
@@ -1277,7 +1347,7 @@ function cancelSpeechInput() {
   const recognition = speechRecognition;
   speechRecognition = null;
   speechRecognitionResult = '';
-  shouldAnalyzeAfterSpeech = false;
+  speechRecognitionError = null;
   setListeningState(false);
   speechInputStatus.textContent = '';
   recognition.stop();

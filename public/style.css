@@ -483,32 +483,35 @@ body.dark-mode .clear-history-button {
 }
 
 .input-tabs {
-  display: flex;
-  width: fit-content;
-  max-width: 100%;
-  gap: 0.35rem;
+  display: grid;
+  width: min(100%, 680px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
   margin: 0 auto 1.35rem;
-  padding: 0.35rem;
-  border: 1px solid #d5dce1;
-  border-radius: 999px;
-  background: #eef1f3;
 }
 
 .tab-btn {
-  min-height: 48px;
-  background: transparent;
-  box-shadow: none;
+  min-height: 56px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgba(24, 33, 43, 0.07);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.015em;
+  line-height: 1.2;
+  text-transform: uppercase;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
 .tab-btn.active {
-  background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(238, 244, 248, 0.86));
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    inset 0 0 0 1px #cad4dc,
-    0 2px 5px rgba(24, 33, 43, 0.1);
+  border-color: var(--blue);
+  background: #e8f4fa;
+  box-shadow: inset 0 0 0 1px rgba(22, 74, 112, 0.12);
+  color: var(--blue);
 }
 
 .tab-pane {
@@ -1508,11 +1511,15 @@ body.dark-mode .checker-privacy-note {
   font-size: 0.9rem;
 }
 
-body.dark-mode .input-tabs,
 body.dark-mode .image-preview-container,
 body.dark-mode .result-disclosure {
   background: #242424;
   border-color: #414141;
+}
+
+body.dark-mode .input-tabs {
+  background: transparent;
+  border-color: transparent;
 }
 
 body.dark-mode .upload-button,
@@ -1719,14 +1726,19 @@ body.dark-mode textarea:focus-visible {
   }
 
   .input-tabs {
-    display: grid;
     width: 100%;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
   }
 
   .tab-btn {
-    padding-inline: 0.55rem;
-    font-size: 0.82rem;
+    min-height: 54px;
+    padding: 0.55rem 0.45rem;
+    font-size: 0.78rem;
+  }
+
+  .tab-btn:nth-child(3) {
+    grid-column: 1 / -1;
   }
 
   .result-banner {
