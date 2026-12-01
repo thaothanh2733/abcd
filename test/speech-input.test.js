@@ -99,7 +99,9 @@ assert.equal(textInput.value, 'Ngày xưa xưa', 'Transcription should appear wh
 const [silenceTimerId, silenceFallback] = [...timers.entries()][0];
 timers.delete(silenceTimerId);
 silenceFallback();
-assert.equal(recognitions[0].abortCalled, true, 'Silence should release a recognizer that does not end itself');
+assert.equal(recognitions[0].stopCalled, true, 'Silence should end the recognizer gracefully');
+assert.equal(recognitions[0].abortCalled, undefined, 'Silence should not abort a healthy recognizer');
+recognitions[0].emitEnd();
 assert.equal(isListening(), false, 'The mic should return to idle after silence');
 assert.match(speechInputStatus.textContent, /Đã ghi lại nội dung/);
 
@@ -126,6 +128,10 @@ assert.equal(recognitions.length, 4, 'The mic should work again after stop recov
 const [idleTimerId, idleFallback] = [...timers.entries()][0];
 timers.delete(idleTimerId);
 idleFallback();
+assert.equal(recognitions[3].stopCalled, true, 'No speech should also end gracefully first');
+const [emptyStopTimerId, emptyStopFallback] = [...timers.entries()][0];
+timers.delete(emptyStopTimerId);
+emptyStopFallback();
 assert.equal(recognitions[3].abortCalled, true, 'An idle mic should release when no speech is detected');
 assert.equal(isListening(), false);
 assert.match(speechInputStatus.textContent, /Chưa nghe thấy giọng nói/);

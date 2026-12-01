@@ -421,10 +421,11 @@ console.log('================================================================\n'
     app.includes('let speechRecognitionSilenceTimer = null') &&
     app.includes('speechRecognitionStopTimer = window.setTimeout') &&
     app.includes('scheduleSpeechInputSilenceTimer(recognition)') &&
+    app.includes('function stopSpeechInputSession(recognition)') &&
     app.includes('function forceFinishSpeechInput(recognition)') &&
     !app.includes('speechRecognitionRestartTimer') &&
     app.includes('function cancelFollowupSpeechInput()') &&
-    html.includes('src="app.js?v=repeatable-mobile-mic-2"');
+    html.includes('src="app.js?v=repeatable-mobile-mic-3"');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
     !app.includes('QUICK_TEST_MESSAGES') &&
