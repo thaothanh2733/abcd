@@ -31,6 +31,8 @@ let smsVoiceCommand = null;
 let smsVoiceError = null;
 let smsVoiceRetryCount = 0;
 let smsVoiceFlowActive = false;
+let smsVoiceFlowToken = 0;
+let smsDemoCloseEventsToIgnore = 0;
 let pendingNotificationContent = null;
 let pendingNotificationSender = null;
 let isServerOnline = false;
@@ -656,7 +658,8 @@ async function handleAnalyze(options = {}) {
     renderResult(analysisResult, {
       historyText: content,
       autoRead: options.autoRead !== false,
-      voiceDemo: options.voiceDemo === true
+      voiceDemo: options.voiceDemo === true,
+      smsVoiceFlowToken: options.smsVoiceFlowToken
     });
   } catch (err) {
     console.warn('Lỗi phân tích mạng, chuyển sang phân tích an toàn nội bộ:', err);
@@ -666,7 +669,8 @@ async function handleAnalyze(options = {}) {
     renderResult(fallbackResult, {
       historyText: content,
       autoRead: options.autoRead !== false,
-      voiceDemo: options.voiceDemo === true
+      voiceDemo: options.voiceDemo === true,
+      smsVoiceFlowToken: options.smsVoiceFlowToken
     });
   } finally {
     loadingBox.style.display = 'none';
@@ -773,7 +777,7 @@ function renderResult(data, options = {}) {
   }
 
   if (options.voiceDemo) {
-    speakSmsDemoAlert(true);
+    speakSmsDemoAlert(true, options.smsVoiceFlowToken);
   } else if (options.autoRead) {
     speakResult();
   }
@@ -1314,8 +1318,23 @@ function classifySmsVoiceCommand(text) {
   return null;
 }
 
-function startSmsVoiceRecognition(stage) {
-  if (!smsVoiceFlowActive) return;
+function isCurrentSmsVoiceFlow(flowToken, stage) {
+  return smsVoiceFlowActive &&
+    flowToken === smsVoiceFlowToken &&
+    (!stage || smsVoiceStage === stage);
+}
+
+function beginSmsVoiceFlow(stage) {
+  smsVoiceFlowToken += 1;
+  smsVoiceFlowActive = true;
+  smsVoiceStage = stage;
+  smsVoiceRetryCount = 0;
+  return smsVoiceFlowToken;
+}
+
+function startSmsVoiceRecognition(stage, flowToken = smsVoiceFlowToken) {
+  if (!isCurrentSmsVoiceFlow(flowToken, stage) ||
+      (stage === 'initial' && !smsDemoDialog.open)) return;
 
   const recognition = createSpeechRecognition();
   if (!recognition) {
@@ -1332,6 +1351,7 @@ function startSmsVoiceRecognition(stage) {
   setSmsVoiceStatus('Đang nghe. Nói CÓ hoặc KHÔNG.', true);
 
   recognition.onresult = (event) => {
+    if (smsVoiceRecognition !== recognition || !isCurrentSmsVoiceFlow(flowToken, stage)) return;
     const transcript = Array.from(event.results)
       .map((result) => result[0]?.transcript || '')
       .join(' ')
@@ -1340,30 +1360,29 @@ function startSmsVoiceRecognition(stage) {
   };
 
   recognition.onerror = (event) => {
-    if (smsVoiceRecognition !== recognition) return;
+    if (smsVoiceRecognition !== recognition || !isCurrentSmsVoiceFlow(flowToken, stage)) return;
     smsVoiceError = event.error;
   };
 
   recognition.onend = () => {
-    if (smsVoiceRecognition !== recognition) return;
+    if (smsVoiceRecognition !== recognition || !isCurrentSmsVoiceFlow(flowToken, stage)) return;
     smsVoiceRecognition = null;
     smsDemoMicStatus.classList.remove('is-listening');
 
     const command = smsVoiceCommand;
     const error = smsVoiceError;
-    const activeStage = smsVoiceStage;
     smsVoiceCommand = null;
     smsVoiceError = null;
 
     if (command) {
       smsVoiceRetryCount = 0;
-      handleSmsVoiceCommand(command, activeStage);
+      handleSmsVoiceCommand(command, stage, flowToken);
     } else if (error === 'not-allowed' || error === 'service-not-allowed') {
       setSmsVoiceStatus('Micro chưa được cấp quyền. Hãy chọn một nút trên màn hình.');
     } else if (error === 'aborted') {
       setSmsVoiceStatus('Hãy nói CÓ hoặc KHÔNG, hoặc chọn một nút.');
     } else {
-      repeatSmsVoicePrompt(activeStage);
+      repeatSmsVoicePrompt(stage, flowToken);
     }
   };
 
@@ -1385,24 +1404,32 @@ function stopSmsVoiceRecognition() {
   smsDemoMicStatus.classList.remove('is-listening');
 }
 
-function speakSmsPrompt(text, next) {
+function speakSmsPrompt(text, stage, flowToken) {
+  if (!isCurrentSmsVoiceFlow(flowToken, stage) ||
+      (stage === 'initial' && !smsDemoDialog.open)) return;
+
   setSmsVoiceStatus('Đang đọc câu hỏi...');
   speakStaticText(text, () => {
-    if (smsVoiceFlowActive) next();
+    if (isCurrentSmsVoiceFlow(flowToken, stage) &&
+        (stage !== 'initial' || smsDemoDialog.open)) {
+      startSmsVoiceRecognition(stage, flowToken);
+    }
   });
 }
 
-function repeatSmsVoicePrompt(stage) {
+function repeatSmsVoicePrompt(stage, flowToken) {
+  if (!isCurrentSmsVoiceFlow(flowToken, stage)) return;
   smsVoiceRetryCount += 1;
   if (smsVoiceRetryCount > 1) {
     setSmsVoiceStatus('Hãy chọn một nút trên màn hình.');
     return;
   }
 
-  speakSmsPrompt(SMS_UNCLEAR_PROMPT, () => startSmsVoiceRecognition(stage));
+  speakSmsPrompt(SMS_UNCLEAR_PROMPT, stage, flowToken);
 }
 
-function handleSmsVoiceCommand(command, stage) {
+function handleSmsVoiceCommand(command, stage, flowToken = smsVoiceFlowToken) {
+  if (!isCurrentSmsVoiceFlow(flowToken, stage)) return;
   stopSmsVoiceRecognition();
   if (stage === 'initial') {
     if (command === 'yes') acceptSmsDemo();
@@ -1412,42 +1439,41 @@ function handleSmsVoiceCommand(command, stage) {
 
   if (command === 'yes') {
     setSmsVoiceStatus('Đang đọc lại kết quả...');
-    smsVoiceFlowActive = false;
-    smsVoiceStage = null;
+    const actionToken = endSmsVoiceFlow(flowToken);
     smsVoicePageActions.hidden = true;
     speakStaticText(SMS_DEMO_ALERT, () => {
-      smsVoicePageStatus.hidden = true;
+      if (smsVoiceFlowToken === actionToken) smsVoicePageStatus.hidden = true;
     });
   } else {
-    setSmsVoiceStatus('Đã hoàn thành kiểm tra.');
-    smsVoiceFlowActive = false;
-    smsVoiceStage = null;
-    smsVoicePageActions.hidden = true;
-    speakStaticText('Đã hoàn thành kiểm tra.', () => {
-      smsVoicePageStatus.hidden = true;
-    });
+    endSmsVoiceFlow(flowToken);
   }
 }
 
-function speakSmsDemoAlert(askToRepeat) {
+function speakSmsDemoAlert(askToRepeat, flowToken) {
+  if (askToRepeat && !isCurrentSmsVoiceFlow(flowToken, 'analysis')) return;
   if (!('speechSynthesis' in window)) {
     setSmsVoiceStatus('Trình duyệt không hỗ trợ đọc giọng nói. Bạn có thể bấm nút nghe kết quả.');
-    smsVoiceFlowActive = false;
+    if (askToRepeat) cancelSmsVoiceFlow();
     return;
   }
 
   speakStaticText(SMS_DEMO_ALERT, () => {
-    if (!askToRepeat || !smsVoiceFlowActive) return;
+    if (!askToRepeat || !isCurrentSmsVoiceFlow(flowToken, 'analysis')) return;
     smsVoiceRetryCount = 0;
     smsVoiceStage = 'repeat';
-    speakSmsPrompt(SMS_REPEAT_QUESTION, () => startSmsVoiceRecognition('repeat'));
+    speakSmsPrompt(SMS_REPEAT_QUESTION, 'repeat', flowToken);
   });
 }
 
 function acceptSmsDemo() {
+  if (!isCurrentSmsVoiceFlow(smsVoiceFlowToken, 'initial') || !smsDemoDialog.open) return;
+  const flowToken = smsVoiceFlowToken;
   smsVoiceStage = 'analysis';
   stopSmsVoiceRecognition();
-  if (smsDemoDialog.open) smsDemoDialog.close();
+  if (smsDemoDialog.open) {
+    smsDemoCloseEventsToIgnore += 1;
+    smsDemoDialog.close();
+  }
 
   const textToAnalyze = pendingNotificationContent || 'Thông báo từ ngân hàng: Tài khoản của bạn sẽ bị khóa. Vui lòng cung cấp mã OTP để xác minh ngay.';
   pendingNotificationContent = null;
@@ -1456,18 +1482,12 @@ function acceptSmsDemo() {
   startNewCheck({ keepSmsVoiceFlow: true });
   textInput.value = textToAnalyze;
   updateCharCount();
-  handleAnalyze({ voiceDemo: true });
+  handleAnalyze({ voiceDemo: true, smsVoiceFlowToken: flowToken });
 }
 
 function dismissSmsDemo() {
-  pendingNotificationContent = null;
-  pendingNotificationSender = null;
-  smsVoiceFlowActive = false;
-  smsVoiceStage = null;
-  stopSmsVoiceRecognition();
-  if (smsDemoDialog.open) smsDemoDialog.close();
+  cancelSmsVoiceFlow();
   setSmsVoiceStatus('Đã bỏ qua tin nhắn này.');
-  speakStaticText('Đã bỏ qua tin nhắn này.');
 }
 
 window.triggerNotificationInquiry = function ({ sender = 'Người gửi lạ', content = '' }) {
@@ -1487,21 +1507,27 @@ window.triggerNotificationInquiry = function ({ sender = 'Người gửi lạ', 
   const questionText = `Bạn vừa nhận được tin nhắn từ ${sender}. Bạn có muốn kiểm tra không? Nếu có, hãy nói CÓ. Nếu không, hãy nói KHÔNG.`;
   if (questionEl) questionEl.textContent = questionText;
 
-  smsVoiceFlowActive = true;
-  smsVoiceStage = 'initial';
-  smsVoiceRetryCount = 0;
+  beginSmsVoiceFlow('initial');
   smsDemoDialog.showModal();
-  speakSmsPrompt(questionText, () => startSmsVoiceRecognition('initial'));
+  speakSmsPrompt(questionText, 'initial', smsVoiceFlowToken);
   smsDemoAcceptBtn.focus();
 };
 
 function cancelSmsVoiceFlow() {
-  if (!smsVoiceFlowActive && !smsVoiceRecognition) return;
+  smsVoiceFlowToken += 1;
   smsVoiceFlowActive = false;
   smsVoiceStage = null;
   smsVoiceRetryCount = 0;
+  smsVoiceCommand = null;
+  smsVoiceError = null;
   stopSmsVoiceRecognition();
-  if (smsDemoDialog.open) smsDemoDialog.close();
+  stopSpeaking();
+  pendingNotificationContent = null;
+  pendingNotificationSender = null;
+  if (smsDemoDialog.open) {
+    smsDemoCloseEventsToIgnore += 1;
+    smsDemoDialog.close();
+  }
   smsVoicePageStatus.hidden = true;
   smsVoicePageActions.hidden = true;
 }
@@ -1515,11 +1541,9 @@ smsDemoBtn.addEventListener('click', () => {
   cancelSmsVoiceFlow();
   cancelSpeechInput();
   stopSpeaking();
-  smsVoiceFlowActive = true;
-  smsVoiceStage = 'initial';
-  smsVoiceRetryCount = 0;
+  beginSmsVoiceFlow('initial');
   smsDemoDialog.showModal();
-  speakSmsPrompt(SMS_DEMO_QUESTION, () => startSmsVoiceRecognition('initial'));
+  speakSmsPrompt(SMS_DEMO_QUESTION, 'initial', smsVoiceFlowToken);
   smsDemoAcceptBtn.focus();
 });
 
@@ -1528,10 +1552,41 @@ smsDemoDismissBtn.addEventListener('click', dismissSmsDemo);
 smsVoiceRepeatYesBtn.addEventListener('click', () => handleSmsVoiceCommand('yes', 'repeat'));
 smsVoiceRepeatNoBtn.addEventListener('click', () => handleSmsVoiceCommand('no', 'repeat'));
 smsDemoDialog.addEventListener('close', () => {
-  if (!smsVoiceFlowActive || smsVoiceStage !== 'initial') return;
+  if (smsDemoCloseEventsToIgnore > 0) {
+    smsDemoCloseEventsToIgnore -= 1;
+    return;
+  }
   cancelSmsVoiceFlow();
+});
+smsDemoDialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  cancelSmsVoiceFlow();
+});
+
+function endSmsVoiceFlow(flowToken) {
+  if (flowToken !== smsVoiceFlowToken) return null;
+  smsVoiceFlowToken += 1;
+  smsVoiceFlowActive = false;
+  smsVoiceStage = null;
+  smsVoiceRetryCount = 0;
+  smsVoiceCommand = null;
+  smsVoiceError = null;
+  smsVoicePageActions.hidden = true;
+  smsVoicePageStatus.hidden = true;
+  stopSmsVoiceRecognition();
   stopSpeaking();
-  setSmsVoiceStatus('Đã đóng thông báo.');
+  return smsVoiceFlowToken;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden') return;
+  if (smsVoiceFlowActive || smsVoiceRecognition) cancelSmsVoiceFlow();
+  else stopSpeaking();
+});
+
+window.addEventListener('pagehide', () => {
+  if (smsVoiceFlowActive || smsVoiceRecognition) cancelSmsVoiceFlow();
+  stopSpeaking();
 });
 
 // ==========================================================================

@@ -271,9 +271,17 @@ console.log('================================================================\n'
     app.includes('window.SpeechRecognition || window.webkitSpeechRecognition') &&
     app.includes("recognition.lang = 'vi-VN'") &&
     app.includes('shouldAnalyzeAfterSpeech') &&
-    app.includes("handleAnalyze({ voiceDemo: true })") &&
+    app.includes("handleAnalyze({ voiceDemo: true, smsVoiceFlowToken: flowToken })") &&
     app.includes('function classifySmsVoiceCommand') &&
-    app.includes('function speakSmsDemoAlert(askToRepeat)') &&
+    app.includes('function speakSmsDemoAlert(askToRepeat, flowToken)') &&
+    app.includes("if (askToRepeat && !isCurrentSmsVoiceFlow(flowToken, 'analysis')) return") &&
+    app.includes('function isCurrentSmsVoiceFlow(flowToken, stage)') &&
+    app.includes('function endSmsVoiceFlow(flowToken)') &&
+    app.includes('if (smsDemoCloseEventsToIgnore > 0) {') &&
+    app.includes("document.addEventListener('visibilitychange'") &&
+    app.includes("window.addEventListener('pagehide'") &&
+    !app.slice(app.indexOf('function dismissSmsDemo()'), app.indexOf('window.triggerNotificationInquiry'))
+      .includes('speakStaticText(') &&
     app.includes("const SMS_DEMO_QUESTION = 'Bạn vừa nhận được một tin nhắn lạ.") &&
     app.includes("const SMS_DEMO_ALERT = 'Xin thông báo: Tin nhắn này NGUY HIỂM CAO.") &&
     app.includes('SMS_REPEAT_QUESTION') &&
@@ -308,7 +316,7 @@ console.log('================================================================\n'
     app.includes('utterance.onerror = (event) => finish') &&
     app.includes('Không phát được âm thanh. Hãy kiểm tra âm lượng, chế độ im lặng và thử lại.') &&
     app.includes('speakResult();') &&
-    app.includes('speakSmsDemoAlert(true);') &&
+    app.includes('speakSmsDemoAlert(true, options.smsVoiceFlowToken);') &&
     html.includes('id="speechPlaybackStatus"') &&
     html.includes('id="slowRulesSpeechStatus"') &&
     css.includes('.speech-playback-status') &&
