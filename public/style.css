@@ -1627,6 +1627,10 @@ body.dark-mode textarea:focus-visible {
     overflow-x: clip;
   }
 
+  .section-kicker {
+    font-size: 0.9rem;
+  }
+
   main {
     width: min(100% - 1.25rem, 880px);
     margin: 0 auto;
@@ -1734,11 +1738,34 @@ body.dark-mode textarea:focus-visible {
   .tab-btn {
     min-height: 54px;
     padding: 0.55rem 0.45rem;
-    font-size: 0.78rem;
+    font-size: 0.82rem;
   }
 
   .tab-btn:nth-child(3) {
     grid-column: 1 / -1;
+  }
+
+  .textarea-footer {
+    font-size: 0.92rem;
+  }
+
+  .secondary-button {
+    min-height: 48px;
+    font-size: 0.9rem;
+  }
+
+  .privacy-note,
+  .checker-privacy-note {
+    font-size: 0.95rem;
+    line-height: 1.45;
+  }
+
+  body.dark-mode .checker-privacy-note {
+    font-size: 0.95rem;
+  }
+
+  .upload-description {
+    font-size: 0.9rem;
   }
 
   .result-banner {
