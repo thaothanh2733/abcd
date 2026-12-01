@@ -352,7 +352,7 @@ console.log('================================================================\n'
   const shareButtonPosition = html.indexOf('id="shareResultBtn"');
   const hasPerformanceAndSharing = shareButtonPosition > resultCardPosition &&
     html.includes('id="shareResultStatus"') &&
-    html.includes('GỬI KẾT QUẢ CHO NGƯỜI THÂN QUA ZALO') &&
+    html.includes('GỬI KẾT QUẢ CHO NGƯỜI THÂN') &&
     app.includes('navigator.share') &&
     app.includes('navigator.canShare({ files: [currentFile] })') &&
     app.includes('shareData.files = [currentFile]') &&
@@ -365,9 +365,10 @@ console.log('================================================================\n'
     app.includes('window.location.origin || window.location.href') &&
     app.includes('currentResultText = typeof options.historyText') &&
     app.includes('currentResultData = data') &&
-    app.includes('encodeURIComponent(message)') &&
     app.includes('Thủ đoạn đáng ngờ mới') &&
-    app.includes('https://zalo.me/share?text=') &&
+    app.includes('navigator.clipboard.writeText(message)') &&
+    app.includes('mở ứng dụng bạn muốn dùng rồi dán nội dung để gửi.') &&
+    app.includes('Trình duyệt này không hỗ trợ chia sẻ trực tiếp.') &&
     app.includes('navigator.vibrate([200, 100, 200, 100, 300])') &&
     app.includes('analysisCooldownUntil = Date.now() + 2500') &&
     app.includes('analyzeBtn.disabled = isLocked') &&

@@ -854,12 +854,14 @@ shareResultBtn.addEventListener('click', async () => {
       return;
     }
 
-    const shareUrl = `https://zalo.me/share?text=${encodeURIComponent(message)}`;
-    const shareWindow = window.open(shareUrl, '_blank');
-    if (shareWindow) shareWindow.opener = null;
-    shareResultStatus.textContent = shareWindow
-      ? 'Đã mở Zalo để chia sẻ kết quả.'
-      : 'Trình duyệt đã chặn cửa sổ Zalo. Bạn hãy cho phép cửa sổ bật lên rồi thử lại.';
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(message);
+      shareResultStatus.textContent = isImageInput
+        ? 'Đã sao chép nội dung kết quả. Hãy đính kèm ảnh riêng khi gửi bằng ứng dụng bạn chọn.'
+        : 'Đã sao chép kết quả. Hãy mở ứng dụng bạn muốn dùng rồi dán nội dung để gửi.';
+    } else {
+        shareResultStatus.textContent = 'Trình duyệt này không hỗ trợ chia sẻ trực tiếp. Hãy thử trên điện thoại hoặc trình duyệt khác.';
+    }
   } catch (error) {
     if (error.name === 'AbortError') {
       shareResultStatus.textContent = 'Bạn đã đóng lựa chọn chia sẻ.';
