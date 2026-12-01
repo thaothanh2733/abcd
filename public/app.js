@@ -28,6 +28,10 @@ let speechBoundaryOffset = 0;
 let speechRecognition = null;
 let speechRecognitionResult = '';
 let speechRecognitionError = null;
+let followupRecognition = null;
+let followupRequestSequence = 0;
+let followupRequestInProgress = false;
+let followupAbortController = null;
 let smsVoiceRecognition = null;
 let smsVoiceStage = null;
 let smsVoiceCommand = null;
@@ -39,7 +43,7 @@ let smsDemoCloseEventsToIgnore = 0;
 let pendingNotificationContent = null;
 let pendingNotificationSender = null;
 let isServerOnline = false;
-const SLOW_RULES_SPEECH_TEXT = 'Nguyên tắc 3 chậm khi nhận tin lạ: Một, chậm lại: không vội làm theo, không hoảng sợ. Hai, chậm bấm: không bấm vào liên kết lạ, không gửi mã OTP. Ba, chậm chuyển: luôn gọi điện thoại cho con cháu trước khi chuyển tiền.';
+const SLOW_RULES_SPEECH_TEXT = 'Nguyên tắc 3 chậm khi nhận tin lạ: Một, chậm lại: không vội làm theo, không hoảng sợ. Hai, chậm bấm: không bấm vào liên kết lạ, không gửi mã OTP. Ba, chậm chuyển: luôn gọi điện thoại cho con cháu trước khi chuyển tiền. Mẹo gia đình: cả nhà hãy đặt sẵn một câu hỏi bí mật, chẳng hạn tên thú cưng, để xác minh khi có người gọi video hoặc nhắn tin mượn tiền gấp.';
 
 // DOM Elements
 const tabBtns = document.querySelectorAll('.tab-btn');
@@ -58,6 +62,8 @@ const ocrProgressText = document.getElementById('ocrProgressText');
 const ocrResultBox = document.getElementById('ocrResultBox');
 const ocrResultText = document.getElementById('ocrResultText');
 const ocrErrorMessage = document.getElementById('ocrErrorMessage');
+const qrResultBox = document.getElementById('qrResultBox');
+const qrResultContent = document.getElementById('qrResultContent');
 const analyzeBtn = document.getElementById('analyzeBtn');
 
 // Loading & Result Elements
@@ -77,6 +83,16 @@ const emergencyCallLink = document.getElementById('emergencyCallLink');
 const emergencyFamilyBtn = document.getElementById('emergencyFamilyBtn');
 const linkThreatContainer = document.getElementById('linkThreatContainer');
 const linkThreatList = document.getElementById('linkThreatList');
+const followupBox = document.getElementById('followupBox');
+const followupInput = document.getElementById('followupInput');
+const followupMicBtn = document.getElementById('followupMicBtn');
+const followupSendBtn = document.getElementById('followupSendBtn');
+const followupStatus = document.getElementById('followupStatus');
+const followupAnswerBox = document.getElementById('followupAnswerBox');
+const followupAnswerText = document.getElementById('followupAnswerText');
+const followupTtsBtn = document.getElementById('followupTtsBtn');
+const followupChips = document.querySelectorAll('.followup-chip');
+const analysisFallbackNotice = document.getElementById('analysisFallbackNotice');
 const openFamilyPhoneBtn = document.getElementById('openFamilyPhoneBtn');
 const familyPhoneDialog = document.getElementById('familyPhoneDialog');
 const familyNameInput = document.getElementById('familyNameInput');
@@ -375,27 +391,73 @@ function warmOcrWorker() {
 
 window.addEventListener('load', warmOcrWorker, { once: true });
 
+async function scanQrFromImage(file) {
+  if (typeof window.jsQR !== 'function') return '';
+  const bitmap = await decodeImageFile(file);
+  const scale = Math.min(1, 1200 / bitmap.width, 1200 / bitmap.height);
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+
+  try {
+    const context = canvas.getContext('2d');
+    if (!context) return '';
+    if (typeof bitmap.draw === 'function') bitmap.draw(context, width, height);
+    else context.drawImage(bitmap, 0, 0, width, height);
+
+    const imageData = context.getImageData(0, 0, width, height);
+    const qrResult = window.jsQR(imageData.data, width, height, { inversionAttempts: 'attemptBoth' });
+    return qrResult && typeof qrResult.data === 'string' ? qrResult.data.trim() : '';
+  } catch (err) {
+    return '';
+  } finally {
+    if (typeof bitmap.close === 'function') bitmap.close();
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
 async function runOcrOnImage(file) {
   ocrProgressBox.style.display = 'block';
   ocrResultBox.style.display = 'none';
   ocrErrorMessage.style.display = 'none';
   ocrErrorMessage.textContent = '';
   ocrErrorMessage.classList.remove('is-info');
+  if (qrResultBox) qrResultBox.hidden = true;
+  if (qrResultContent) qrResultContent.textContent = '';
   ocrProgressBar.style.width = '10%';
-  ocrProgressText.textContent = 'Đang chuẩn bị ảnh và tải bộ nhận diện chữ tiếng Việt...';
+  ocrProgressText.textContent = 'Đang chuẩn bị ảnh, kiểm tra mã QR và đọc chữ tiếng Việt...';
   ocrIsRunning = true;
   refreshAnalyzeButton();
 
   try {
-    const imageForOcr = await prepareImageForOcr(file);
-    ocrProgressHandler = true;
-    const ret = await recognizeImage(imageForOcr);
-    ocrProgressHandler = null;
+    const qrText = await scanQrFromImage(file).catch(() => '');
+    if (qrText && qrResultBox && qrResultContent) {
+      qrResultContent.textContent = 'Đã đọc được mã QR trong ảnh. Hãy bấm “Kiểm tra tin nhắn” bên dưới để kiểm tra nội dung.';
+      qrResultBox.hidden = false;
+    }
 
-    const extracted = ret.data.text.trim();
+    let extracted = '';
+    let confidence = 0;
+    try {
+      const imageForOcr = await prepareImageForOcr(file);
+      ocrProgressHandler = true;
+      const ret = await recognizeImage(imageForOcr);
+      extracted = ret.data.text.trim();
+      confidence = ret.data.confidence;
+    } catch (error) {
+      if (!qrText) throw error;
+      console.warn('Không đọc được chữ trong ảnh nhưng vẫn tiếp tục kiểm tra mã QR:', error);
+    } finally {
+      ocrProgressHandler = null;
+    }
+
     ocrProgressBox.style.display = 'none';
 
-    if (!isUsableOcrText(extracted, ret.data.confidence)) {
+    const hasValidOcr = isUsableOcrText(extracted, confidence);
+    if (!hasValidOcr && !qrText) {
       currentExtractedText = '';
       currentFile = null;
       fileInput.value = '';
@@ -403,17 +465,22 @@ async function runOcrOnImage(file) {
       ocrResultText.value = '';
       updateCharCount();
       ocrErrorMessage.classList.add('is-info');
-      ocrErrorMessage.textContent = '⚠️ Ảnh này chưa phù hợp để kiểm tra. Bạn vui lòng tải ảnh chụp hợp lệ có nội dung tin nhắn từ SMS, Zalo hoặc Facebook, hoặc dán nội dung tin nhắn vào ô nhập.';
+      ocrErrorMessage.textContent = '⚠️ Ảnh này chưa phù hợp để kiểm tra. Bạn vui lòng tải ảnh chụp hợp lệ có nội dung tin nhắn từ SMS, Zalo hoặc Facebook, hoặc ảnh chứa mã QR.';
       ocrErrorMessage.style.display = 'block';
-      speakStaticText('Ảnh này chưa có nội dung tin nhắn phù hợp. Bạn vui lòng chọn ảnh chụp tin nhắn hợp lệ nhé!');
+      speakStaticText('Ảnh này chưa có nội dung tin nhắn hoặc mã QR phù hợp. Bạn vui lòng chọn ảnh chụp hợp lệ nhé!');
       return;
     }
 
+    const combinedText = qrText
+      ? (hasValidOcr ? `[Nội dung mã QR]: ${qrText}\n\n${extracted}` : `[Nội dung mã QR]: ${qrText}`)
+      : extracted;
+
     ocrErrorMessage.classList.remove('is-info');
-    currentExtractedText = extracted;
+    ocrErrorMessage.style.display = 'none';
+    currentExtractedText = combinedText;
     ocrResultBox.style.display = 'block';
-    ocrResultText.value = extracted;
-    textInput.value = extracted;
+    ocrResultText.value = combinedText;
+    textInput.value = combinedText;
     updateCharCount();
     ocrResultText.focus();
 
@@ -555,6 +622,8 @@ removeImgBtn.addEventListener('click', () => {
   previewContainer.style.display = 'none';
   ocrResultBox.style.display = 'none';
   ocrProgressBox.style.display = 'none';
+  if (qrResultBox) qrResultBox.hidden = true;
+  if (qrResultContent) qrResultContent.textContent = '';
   ocrErrorMessage.style.display = 'none';
   ocrErrorMessage.textContent = '';
   ocrErrorMessage.classList.remove('is-info');
@@ -630,6 +699,7 @@ async function handleAnalyze(options = {}) {
   // 1. Hiển thị trạng thái đang xử lý
   loadingBox.style.display = 'block';
   resultCard.style.display = 'none';
+  analysisFallbackNotice.hidden = true;
   syncSlowRulesVisibility();
   emergencyCallLink.hidden = true;
   if (emergencyFamilyBtn) emergencyFamilyBtn.hidden = true;
@@ -644,21 +714,37 @@ async function handleAnalyze(options = {}) {
   }
 
   let analysisResult;
+  let analysisTimedOut = false;
 
   try {
     if (isServerOnline) {
-      // Gửi lên backend Node.js
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: content })
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      let timeoutId;
+      const timeoutPromise = new Promise((resolve, reject) => {
+        timeoutId = window.setTimeout(() => {
+          analysisTimedOut = true;
+          if (controller) controller.abort();
+          reject(new Error('ANALYSIS_TIMEOUT'));
+        }, 12000);
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Lỗi xử lý từ máy chủ.');
+      try {
+        const requestPromise = fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: content }),
+          signal: controller ? controller.signal : undefined
+        }).then(async (response) => {
+          if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.message || 'Lỗi xử lý từ máy chủ.');
+          }
+          return response.json();
+        });
+        analysisResult = await Promise.race([requestPromise, timeoutPromise]);
+      } finally {
+        window.clearTimeout(timeoutId);
       }
-      analysisResult = await response.json();
     } else {
       // Chạy Rule Engine nội bộ độc lập trên client
       await new Promise((r) => setTimeout(r, 700)); // Hiệu ứng nhẹ
@@ -674,9 +760,10 @@ async function handleAnalyze(options = {}) {
     });
   } catch (err) {
     console.warn('Lỗi phân tích mạng, chuyển sang phân tích an toàn nội bộ:', err);
-    // Tự động chuyển fallback an toàn
     const fallbackResult = clientAnalyzeOffline(content);
-    fallbackResult.fallback_notice = 'Đã tự động chuyển sang chế độ phân tích quy tắc an toàn nội bộ.';
+    fallbackResult.fallback_notice = analysisTimedOut
+      ? 'Máy chủ phản hồi quá lâu. Kết quả dưới đây được phân tích bằng quy tắc an toàn trên thiết bị.'
+      : 'Không kết nối được máy chủ. Kết quả dưới đây được phân tích bằng quy tắc an toàn trên thiết bị.';
     renderResult(fallbackResult, {
       historyText: content,
       autoRead: options.autoRead !== false,
@@ -697,6 +784,7 @@ function syncSlowRulesVisibility() {
 }
 
 function renderResult(data, options = {}) {
+  resetFollowupState();
   currentResultText = typeof options.historyText === 'string'
     ? options.historyText
     : textInput.value.trim();
@@ -714,6 +802,9 @@ function renderResult(data, options = {}) {
 
   resultCard.classList.add(levelClass);
   resultCard.style.display = 'block';
+  const fallbackNotice = data.fallback_notice || data.fallback_info?.message || '';
+  analysisFallbackNotice.textContent = fallbackNotice;
+  analysisFallbackNotice.hidden = !fallbackNotice;
   syncSlowRulesVisibility();
   emergencyCallLink.hidden = data.alert_level !== 'NGUY HIỂM CAO';
   if (emergencyFamilyBtn) emergencyFamilyBtn.hidden = data.alert_level !== 'NGUY HIỂM CAO';
@@ -890,6 +981,27 @@ ttsBtn.addEventListener('click', () => {
   toggleSpeech(ttsBtn);
 });
 slowRulesSpeakBtn.addEventListener('click', () => toggleSpeech(slowRulesSpeakBtn));
+followupTtsBtn.addEventListener('click', () => toggleSpeech(followupTtsBtn));
+followupSendBtn.addEventListener('click', () => submitFollowupQuestion());
+followupMicBtn.addEventListener('click', () => toggleFollowupSpeechInput());
+followupInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    submitFollowupQuestion();
+  }
+});
+followupChips.forEach((chip) => {
+  chip.addEventListener('click', () => {
+    followupInput.value = chip.dataset.question || chip.textContent.trim();
+    submitFollowupQuestion();
+  });
+});
+
+function getSpeechButtonDefaultLabel(button) {
+  if (button === slowRulesSpeakBtn) return '🔊 BẤM ĐỂ NGHE 3 NGUYÊN TẮC';
+  if (button === followupTtsBtn) return '🔊 NGHE LẠI';
+  return '🔊 BẤM ĐỂ NGHE KẾT QUẢ';
+}
 
 function toggleSpeech(button = ttsBtn) {
   if (isSpeechActive) {
@@ -955,6 +1067,9 @@ function toggleSpeech(button = ttsBtn) {
 
   if (button === slowRulesSpeakBtn) {
     speakStaticText(SLOW_RULES_SPEECH_TEXT, null, button);
+  } else if (button === followupTtsBtn) {
+    const answer = followupAnswerText.textContent.trim();
+    if (answer) speakStaticText(answer, null, button);
   } else {
     speakResult();
   }
@@ -1112,9 +1227,7 @@ function setSpeechPlaybackStatus(controlButton, message) {
 
 function speakText(text, onEnd, controlButton = ttsBtn) {
   if (!hasSpeechSynthesisSupport()) {
-    controlButton.textContent = controlButton === slowRulesSpeakBtn
-      ? '🔊 BẤM ĐỂ NGHE 3 NGUYÊN TẮC'
-      : '🔊 BẤM ĐỂ NGHE KẾT QUẢ';
+    controlButton.textContent = getSpeechButtonDefaultLabel(controlButton);
     setSpeechPlaybackStatus(controlButton, 'Trình duyệt này chưa hỗ trợ đọc giọng nói trên thiết bị.');
     return false;
   }
@@ -1214,9 +1327,7 @@ function resetSpeechState(controlButton = activeSpeechButton || ttsBtn) {
   isSpeechActive = false;
   isSpeechPaused = false;
   controlButton.classList.remove('speaking');
-  controlButton.textContent = controlButton === slowRulesSpeakBtn
-    ? '🔊 BẤM ĐỂ NGHE 3 NGUYÊN TẮC'
-    : '🔊 BẤM ĐỂ NGHE KẾT QUẢ';
+  controlButton.textContent = getSpeechButtonDefaultLabel(controlButton);
 }
 
 function stopSpeaking() {
@@ -1247,6 +1358,198 @@ function stopSpeaking() {
   resetSpeechState(controlButton || ttsBtn);
   setSpeechPlaybackStatus(controlButton || ttsBtn, '');
   activeSpeechButton = null;
+}
+
+function resetFollowupState() {
+  followupRequestSequence += 1;
+  followupRequestInProgress = false;
+  if (followupAbortController) {
+    followupAbortController.abort();
+    followupAbortController = null;
+  }
+  if (followupRecognition) {
+    const recognition = followupRecognition;
+    followupRecognition = null;
+    recognition.onend = null;
+    recognition.onerror = null;
+    try {
+      recognition.abort();
+    } catch (error) {
+      console.warn('Không thể dừng nhận giọng nói câu hỏi cũ:', error);
+    }
+  }
+  if (activeSpeechButton === followupTtsBtn) {
+    stopSpeaking();
+  } else {
+    followupTtsBtn.classList.remove('speaking');
+    followupTtsBtn.textContent = getSpeechButtonDefaultLabel(followupTtsBtn);
+  }
+  followupInput.value = '';
+  followupAnswerText.textContent = '';
+  followupAnswerBox.hidden = true;
+  followupStatus.textContent = '';
+  followupSendBtn.disabled = false;
+  followupMicBtn.disabled = false;
+  followupMicBtn.setAttribute('aria-pressed', 'false');
+  followupMicBtn.textContent = '🎙️ NÓI';
+  followupChips.forEach((chip) => { chip.disabled = false; });
+}
+
+function setFollowupBusy(isBusy) {
+  followupRequestInProgress = isBusy;
+  followupSendBtn.disabled = isBusy;
+  followupMicBtn.disabled = isBusy;
+  followupChips.forEach((chip) => { chip.disabled = isBusy; });
+}
+
+function getFollowupContext() {
+  const result = currentResultData || {};
+  return {
+    messageText: currentResultText || textInput.value.trim(),
+    alertLevel: result.alert_level || '',
+    scenario: result.scenario || '',
+    explanation: result.explanation || ''
+  };
+}
+
+async function submitFollowupQuestion() {
+  const question = followupInput.value.trim();
+  if (question.length < 2) {
+    followupStatus.textContent = 'Bạn hãy nhập hoặc nói câu hỏi muốn hỏi thêm.';
+    followupInput.focus();
+    return;
+  }
+  if (followupRequestInProgress) return;
+
+  if (activeSpeechButton === followupTtsBtn) stopSpeaking();
+  followupAnswerText.textContent = '';
+  followupAnswerBox.hidden = true;
+  followupStatus.textContent = 'Đang hỏi Trợ lý Lá Chắn...';
+  setFollowupBusy(true);
+  const requestSequence = ++followupRequestSequence;
+  const context = getFollowupContext();
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  followupAbortController = controller;
+  const timeoutId = window.setTimeout(() => {
+    if (controller) controller.abort();
+  }, 12000);
+
+  try {
+    let answer = '';
+    let usedOfflineFallback = false;
+    let answeredBy = '';
+    try {
+      const response = await fetch('/api/follow-up', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, context }),
+        signal: controller ? controller.signal : undefined
+      });
+      if (!response.ok) throw new Error(`Máy chủ trả về mã ${response.status}.`);
+      const payload = await response.json();
+      if (!payload || typeof payload.answer !== 'string' || !payload.answer.trim()) {
+        throw new Error('Máy chủ không trả lời được câu hỏi.');
+      }
+      answer = payload.answer.trim();
+      answeredBy = payload.answered_by || '';
+    } catch (error) {
+      if (requestSequence !== followupRequestSequence) return;
+      console.warn('Không thể hỏi máy chủ, dùng câu trả lời dự phòng trên thiết bị:', error);
+      answer = FollowUpUtils.buildOfflineFollowUpAnswer(question, context);
+      usedOfflineFallback = true;
+    }
+
+    if (requestSequence !== followupRequestSequence) return;
+    followupAnswerText.textContent = answer;
+    followupAnswerBox.hidden = false;
+    followupStatus.textContent = usedOfflineFallback
+      ? 'Mất kết nối máy chủ. Đây là lời khuyên dự phòng trên thiết bị.'
+      : answeredBy === 'rule_engine'
+        ? 'Trợ lý đang dùng hướng dẫn an toàn có sẵn.'
+        : 'Trợ lý Lá Chắn đã trả lời.';
+    speakStaticText(answer, null, followupTtsBtn);
+  } finally {
+    window.clearTimeout(timeoutId);
+    if (followupAbortController === controller) followupAbortController = null;
+    if (requestSequence === followupRequestSequence) setFollowupBusy(false);
+  }
+}
+
+function setFollowupMicIdle() {
+  followupMicBtn.setAttribute('aria-pressed', 'false');
+  followupMicBtn.textContent = '🎙️ NÓI';
+}
+
+function toggleFollowupSpeechInput() {
+  if (followupRecognition) {
+    try {
+      followupRecognition.stop();
+      followupStatus.textContent = 'Đã dừng nghe.';
+    } catch (error) {
+      console.error('Không thể dừng micro câu hỏi:', error);
+      followupStatus.textContent = 'Không thể dừng micro. Hãy thử lại.';
+    }
+    return;
+  }
+
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    followupStatus.textContent = 'Thiết bị chưa hỗ trợ nhận giọng nói. Bạn có thể nhập câu hỏi.';
+    followupInput.focus();
+    return;
+  }
+
+  const recognition = new Recognition();
+  let heardQuestion = false;
+  recognition.lang = 'vi-VN';
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  followupRecognition = recognition;
+  followupMicBtn.setAttribute('aria-pressed', 'true');
+  followupMicBtn.textContent = '⏹️ DỪNG';
+  followupStatus.textContent = 'Đang nghe câu hỏi tiếng Việt...';
+
+  recognition.onresult = (event) => {
+    const result = event.results[event.resultIndex];
+    const transcript = result && result[0] ? result[0].transcript.trim() : '';
+    if (!transcript) return;
+    heardQuestion = true;
+    followupInput.value = transcript;
+    try {
+      recognition.stop();
+    } catch (error) {
+      console.warn('Không thể dừng micro sau khi nghe câu hỏi:', error);
+    }
+    submitFollowupQuestion();
+  };
+
+  recognition.onerror = (event) => {
+    if (event.error === 'aborted') return;
+    followupStatus.textContent = event.error === 'not-allowed' || event.error === 'service-not-allowed'
+      ? 'Vui lòng cho phép sử dụng micro trong cài đặt trình duyệt.'
+      : event.error === 'no-speech'
+        ? 'Chưa nghe rõ. Hãy thử bấm NÓI lại hoặc nhập câu hỏi.'
+        : 'Không sử dụng được micro lúc này. Bạn có thể nhập câu hỏi.';
+  };
+
+  recognition.onend = () => {
+    if (followupRecognition !== recognition) return;
+    followupRecognition = null;
+    setFollowupMicIdle();
+    if (!heardQuestion && followupStatus.textContent === 'Đang nghe câu hỏi tiếng Việt...') {
+      followupStatus.textContent = 'Chưa nghe rõ. Hãy thử bấm NÓI lại hoặc nhập câu hỏi.';
+    }
+  };
+
+  try {
+    recognition.start();
+  } catch (error) {
+    console.error('Không thể bắt đầu micro câu hỏi:', error);
+    followupRecognition = null;
+    setFollowupMicIdle();
+    followupStatus.textContent = 'Không thể bật micro. Hãy nhập câu hỏi hoặc thử lại.';
+  }
 }
 
 function createSpeechRecognition() {

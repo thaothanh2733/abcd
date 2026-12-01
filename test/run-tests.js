@@ -198,7 +198,9 @@ console.log('================================================================\n'
     fallbackResult.fallback_triggered = true;
     fallbackResult.fallback_reason = err.message;
   }
-  const pass = fallbackResult && (fallbackResult.alert_level === ALERT_LEVELS.HIGH || fallbackResult.alert_level === ALERT_LEVELS.SUSPICIOUS) && fallbackResult.fallback_triggered;
+  const pass = fallbackResult &&
+    (fallbackResult.alert_level === ALERT_LEVELS.HIGH || fallbackResult.alert_level === ALERT_LEVELS.SUSPICIOUS) &&
+    fallbackResult.fallback_triggered;
   recordTest(
     10,
     'API AI không phản hồi hoặc lỗi kết nối',
@@ -255,7 +257,7 @@ console.log('================================================================\n'
     historyStore.includes('MAX_ITEMS = 15') &&
     app.includes('window.localStorage');
   const mobileSpeechPromptPosition = app.indexOf("speakText('Đang kiểm tra.', null, ttsBtn)");
-  const analyzeFetchPosition = app.indexOf("const response = await fetch('/api/analyze'");
+  const analyzeFetchPosition = app.indexOf("const requestPromise = fetch('/api/analyze'");
   const hasVoiceAndSmsAccessibility = html.includes('id="speechInputBtn"') &&
     html.includes('id="speechInputStatus"') &&
     html.includes('id="smsDemoBtn"') &&
@@ -358,7 +360,8 @@ console.log('================================================================\n'
     app.includes('shareData.files = [currentFile]') &&
     app.includes('📩 Nội dung: (Vui lòng xem chi tiết trong ảnh chụp màn hình đính kèm)') &&
     app.includes('📩 Nội dung tin nhắn:\\n"${messageText}"') &&
-    app.includes('Ảnh này chưa có nội dung tin nhắn phù hợp. Bạn vui lòng chọn ảnh chụp tin nhắn hợp lệ nhé!') &&
+    app.includes('Ảnh này chưa phù hợp để kiểm tra.') &&
+    app.includes('hoặc ảnh chứa mã QR.') &&
     app.includes('Ảnh bạn vừa tải chưa phải ảnh chụp hợp lệ có nội dung tin nhắn.') &&
     app.includes('tải ảnh chụp hợp lệ có nội dung tin nhắn') &&
     app.includes('ocrErrorMessage.classList.add(\'is-info\')') &&
@@ -380,6 +383,15 @@ console.log('================================================================\n'
     app.includes('ocrRecognitionQueue') &&
     css.includes('.share-result-button') &&
     css.includes('.ocr-error-message.is-info');
+  const hasSeniorFriendlyQrDisplay =
+    html.includes('🔍 Đã đọc được mã QR (chưa mở link)') &&
+    !html.includes('PHÁT HIỆN MÃ QR AN TOÀN') &&
+    app.includes("qrResultContent.textContent = 'Đã đọc được mã QR trong ảnh. Hãy bấm “Kiểm tra tin nhắn” bên dưới để kiểm tra nội dung.'") &&
+    !app.includes('qrResultContent.textContent = qrText') &&
+    app.includes('ocrResultText.value = combinedText');
+  const hasAnalysisTimeoutFallback = app.includes('ANALYSIS_TIMEOUT') &&
+    app.includes('analysisFallbackNotice.hidden = !fallbackNotice') &&
+    html.includes('id="analysisFallbackNotice"');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
     !app.includes('QUICK_TEST_MESSAGES') &&
@@ -417,6 +429,7 @@ console.log('================================================================\n'
   const pass = hasMobileMedia && hasFontScaling && hasSeniorFriendlyResults &&
     hasThemeToggle && hasDarkPalette && hasDarkModeFocus && hasReadableDarkHelpers &&
     hasHistorySidebar && hasVoiceAndSmsAccessibility && hasPerformanceAndSharing &&
+    hasSeniorFriendlyQrDisplay && hasAnalysisTimeoutFallback &&
     hasSeniorSafetyFeatures && hasGuideTab;
   recordTest(
     11,

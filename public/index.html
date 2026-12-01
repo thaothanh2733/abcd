@@ -11,6 +11,7 @@
   <link rel="icon" type="image/png" href="app-icon.png">
   <link rel="apple-touch-icon" href="app-icon.png">
   <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 </head>
 <body>
   <button class="sidebar-menu-button" type="button" id="sidebarMenuBtn" aria-label="Mở lịch sử kiểm tra" aria-expanded="false" aria-controls="historySidebar">☰</button>
@@ -85,8 +86,8 @@
           <div class="tab-pane" id="tab-image" role="tabpanel">
             <input type="file" id="fileInput" class="file-input" accept="image/png, image/jpeg, image/jpg, image/webp">
             <button type="button" class="glass-button upload-button" id="dropzone">
-              <span class="upload-title">Chọn ảnh chụp tin nhắn</span>
-              <span class="upload-description">Ảnh PNG, JPG hoặc WEBP · tối đa 10 MB</span>
+              <span class="upload-title">Chọn ảnh chụp tin nhắn hoặc mã QR</span>
+              <span class="upload-description">Ảnh PNG, JPG hoặc WEBP · tối đa 10 MB · Không tự mở link QR</span>
             </button>
             <div class="image-preview-container" id="previewContainer">
               <div class="image-preview-header">
@@ -95,6 +96,10 @@
               </div>
               <div class="preview-img-wrapper">
                 <img id="previewImg" class="preview-img" alt="Ảnh chụp tin nhắn đã chọn">
+              </div>
+              <div class="qr-result-box" id="qrResultBox" hidden>
+                <div class="qr-result-badge">🔍 Đã đọc được mã QR (chưa mở link)</div>
+                <p class="qr-result-content" id="qrResultContent"></p>
               </div>
               <div class="ocr-progress-box" id="ocrProgressBox" role="status" aria-live="polite">
                 <div id="ocrProgressText">Đang đọc chữ trong ảnh...</div>
@@ -182,6 +187,7 @@
           <button type="button" class="glass-button tts-button" id="ttsBtn">🔊 BẤM ĐỂ NGHE KẾT QUẢ</button>
         </div>
         <p class="sms-demo-followup-status" id="smsVoicePageStatus" role="status" aria-live="polite" hidden></p>
+        <p class="analysis-fallback-notice" id="analysisFallbackNotice" role="status" aria-live="polite" hidden></p>
         <div class="sms-demo-followup-actions" id="smsVoicePageActions" hidden>
           <button type="button" class="glass-button sms-demo-accept" id="smsVoiceRepeatYesBtn">🟢 NÓI "CÓ" (NGHE LẠI)</button>
           <button type="button" class="glass-button sms-demo-dismiss" id="smsVoiceRepeatNoBtn">⚪ NÓI "KHÔNG" (KẾT THÚC)</button>
@@ -212,6 +218,27 @@
             <p class="result-explanation-text" id="explanationText"></p>
           </details>
           <p class="safety-reminder-text" id="safetyReminderText"></p>
+
+          <section class="followup-box" id="followupBox" aria-labelledby="followupTitle">
+            <h3 class="followup-title" id="followupTitle">💬 Còn băn khoăn? Hỏi thêm Trợ lý Lá Chắn</h3>
+            <div class="followup-suggestions" aria-label="Câu hỏi gợi ý">
+              <button type="button" class="glass-button followup-chip" data-question="Lỡ bấm vào đường link rồi thì giờ làm sao?">Lỡ bấm vào link rồi giờ sao?</button>
+              <button type="button" class="glass-button followup-chip" data-question="Làm sao biết tin nhắn hay số này là thật hay giả?">Làm sao biết thật hay giả?</button>
+            </div>
+            <div class="followup-input-row">
+              <input type="text" id="followupInput" class="followup-input" placeholder="Nhập hoặc bấm NÓI để hỏi thêm...">
+              <button type="button" class="glass-button followup-mic-btn" id="followupMicBtn" aria-pressed="false" aria-label="Nói câu hỏi">🎙️ NÓI</button>
+              <button type="button" class="glass-button followup-send-btn" id="followupSendBtn">HỎI</button>
+            </div>
+            <p class="followup-status" id="followupStatus" role="status" aria-live="polite"></p>
+            <div class="followup-answer-box" id="followupAnswerBox" hidden>
+              <div class="followup-answer-header">
+                <span class="followup-answer-label">🛡️ Trợ lý Lá Chắn trả lời:</span>
+                <button type="button" class="glass-button tts-button followup-tts-btn" id="followupTtsBtn">🔊 NGHE LẠI</button>
+              </div>
+              <p class="followup-answer-text" id="followupAnswerText"></p>
+            </div>
+          </section>
         </div>
       </section>
       <button type="button" class="glass-button reset-button" id="resetBtn">Kiểm tra tin nhắn khác</button>
@@ -224,6 +251,7 @@
         <li><span aria-hidden="true">🔒</span><span><strong>CHẬM BẤM:</strong> Không bấm vào liên kết lạ, không gửi mã OTP.</span></li>
         <li><span aria-hidden="true">📞</span><span><strong>CHẬM CHUYỂN:</strong> Luôn gọi điện thoại cho con cháu trước khi chuyển tiền.</span></li>
       </ol>
+      <p class="secret-question-tip">🔑 <strong>Mẹo gia đình:</strong> Cả nhà nên đặt sẵn 1 <em>“câu hỏi bí mật”</em> (ví dụ: tên thú cưng) để hỏi lại khi có người gọi video hay nhắn tin mượn tiền gấp.</p>
       <button type="button" class="glass-button tts-button three-slow-speak-button" id="slowRulesSpeakBtn">🔊 BẤM ĐỂ NGHE 3 NGUYÊN TẮC</button>
       <p class="speech-playback-status" id="slowRulesSpeechStatus" role="status" aria-live="polite"></p>
     </section>
@@ -309,6 +337,7 @@
   <script src="ocrValidation.js"></script>
   <script src="history.js"></script>
   <script src="familyContacts.js"></script>
+  <script src="followUpUtils.js"></script>
   <script src="notificationBridge.js"></script>
   <script src="app.js"></script>
 </body>

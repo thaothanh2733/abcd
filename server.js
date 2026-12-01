@@ -9,7 +9,7 @@ const cors = require('cors');
 const path = require('path');
 const crypto = require('crypto');
 const { analyzeWithRuleEngine, applyGuardrails, maskSensitiveData } = require('./services/guardrails');
-const { analyzeWithGemini } = require('./services/geminiService');
+const { analyzeWithGemini, askFollowUpWithGemini, buildOfflineFollowUpAnswer } = require('./services/geminiService');
 const { saveAnalysisHistory } = require('./services/supabaseService');
 const { getScamTrends, getDynamicScamTrends } = require('./services/scamTrendsService');
 const { scanLinks } = require('./services/linkScanner');
@@ -226,6 +226,54 @@ app.post('/api/analyze', async (req, res) => {
     return res.status(500).json({
       error: 'LỖI HỆ THỐNG',
       message: 'Hệ thống gặp sự cố kỹ thuật tạm thời. Vui lòng thử lại sau ít phút hoặc nhờ con cháu kiểm tra giúp.'
+    });
+  }
+});
+
+/**
+ * POST /api/follow-up - Hỏi thêm Trợ lý Lá Chắn dựa trên kết quả vừa phân tích
+ */
+app.post('/api/follow-up', async (req, res) => {
+  try {
+    const requestBody = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? req.body
+      : {};
+    const { question, apiKey: requestApiKey } = requestBody;
+    const context = requestBody.context && typeof requestBody.context === 'object' && !Array.isArray(requestBody.context)
+      ? requestBody.context
+      : {};
+
+    if (!question || typeof question !== 'string' || question.trim().length < 2) {
+      return res.status(400).json({
+        error: 'CAU_HOI_TRONG',
+        message: 'Bạn vui lòng nhập hoặc nói câu hỏi muốn hỏi thêm nhé.'
+      });
+    }
+
+    const trimmedQuestion = question.trim();
+    const headerKey = req.headers['x-gemini-key'];
+    const customKey = (typeof headerKey === 'string' && headerKey.trim() !== '') ? headerKey.trim() : (typeof requestApiKey === 'string' && requestApiKey.trim() !== '' ? requestApiKey.trim() : null);
+    const activeApiKey = customKey || sessionApiKey || process.env.GEMINI_API_KEY;
+    const canUseGemini = activeApiKey && activeApiKey.trim() !== '' && activeApiKey !== 'YOUR_GEMINI_API_KEY';
+
+    if (canUseGemini) {
+      try {
+        const aiReply = await askFollowUpWithGemini(trimmedQuestion, context, activeApiKey);
+        return res.json(aiReply);
+      } catch (aiErr) {
+        console.warn('Follow-up Gemini AI failed, using offline fallback:', aiErr.message);
+      }
+    }
+
+    return res.json({
+      answer: buildOfflineFollowUpAnswer(trimmedQuestion, context),
+      answered_by: 'rule_engine'
+    });
+  } catch (error) {
+    console.error('Lỗi khi trả lời câu hỏi thêm:', error);
+    return res.status(500).json({
+      error: 'LOI_HE_THONG',
+      message: 'Hệ thống đang bận một chút. Bạn hãy gọi cho con cháu hoặc tổng đài 156 để được hỗ trợ ngay nhé.'
     });
   }
 });

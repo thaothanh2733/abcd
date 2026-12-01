@@ -4,6 +4,7 @@
  */
 
 const { applyGuardrails, maskSensitiveData } = require('./guardrails');
+const { buildOfflineFollowUpAnswer } = require('../public/followUpUtils');
 
 const GEMINI_SYSTEM_PROMPT = `Bạn là chuyên gia an toàn thông tin hỗ trợ người dùng Việt Nam nhận diện tin nhắn lừa đảo trong dự án "LÁ CHẮN NGƯỜI THÂN".
 
@@ -48,58 +49,29 @@ BẮT BUỘC TRẢ VỀ DUY NHẤT ĐỊNH DẠNG JSON HỢP LỆ, KHÔNG KÈM T
   "safety_reminder": "Đừng vội làm theo yêu cầu trong tin nhắn. Nếu chưa chắc chắn, hãy hỏi người thân hoặc liên hệ trực tiếp với cơ quan, tổ chức qua kênh chính thức."
 }`;
 
+const GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite'
+];
+
 /**
- * Gọi API Google Gemini với xử lý lỗi, timeout và áp dụng lớp luật cứng bảo vệ
+ * Gọi API Google Gemini với danh sách model dự phòng, timeout và xử lý 404/429
  */
-async function analyzeWithGemini(rawText, apiKeyOverride = null) {
-  const apiKey = apiKeyOverride || process.env.GEMINI_API_KEY;
-
-  if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
-    throw new Error('MISSING_API_KEY');
-  }
-
-  // 1. Che thông tin nhạy cảm trước khi gửi tới API bên thứ 3 (Bảo vệ quyền riêng tư)
-  const maskedText = maskSensitiveData(rawText);
-
-  // Ưu tiên Gemini 3.5 Flash-Lite, sau đó dùng các model nhẹ hơn khi model trước hết quota.
-  const modelsToTry = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite',
-    'gemini-2.5-flash-lite'
-  ];
+async function callGeminiModels(requestBody, apiKey) {
   let lastError = null;
 
-  for (const modelName of modelsToTry) {
+  for (const modelName of GEMINI_MODELS) {
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
-
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
-
-      const requestBody = {
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text: `${GEMINI_SYSTEM_PROMPT}\n\nNỘI DUNG TIN NHẮN CẦN PHÂN TÍCH:\n"""\n${maskedText}\n"""`
-              }
-            ]
-          }
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json'
-        }
-      };
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
 
       let response;
       try {
         response = await fetch(url, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(requestBody),
           signal: controller.signal
         });
@@ -115,32 +87,11 @@ async function analyzeWithGemini(rawText, apiKeyOverride = null) {
       }
 
       const responseData = await response.json();
-      const candidate = responseData?.candidates?.[0];
-      const responseContent = candidate?.content?.parts?.[0]?.text;
-
+      const responseContent = responseData?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!responseContent) {
         throw new Error('Gemini trả về phản hồi rỗng.');
       }
-
-      // Trích xuất JSON từ phản hồi
-      let parsedJson;
-      try {
-        parsedJson = JSON.parse(responseContent);
-      } catch (parseErr) {
-        const jsonMatch = responseContent.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          parsedJson = JSON.parse(jsonMatch[0]);
-        } else {
-          throw new Error('Không thể phân tích định dạng JSON từ phản hồi của Gemini.');
-        }
-      }
-
-      // 3. BẮT BUỘC: Đi qua Lớp luật cứng độc lập (Guardrails) bảo vệ
-      const safeResult = applyGuardrails(parsedJson, rawText);
-      safeResult.analyzed_by = 'gemini_ai';
-      safeResult.model_used = modelName;
-
-      return safeResult;
+      return { modelName, responseContent };
     } catch (err) {
       lastError = err;
       if (err.name === 'AbortError') {
@@ -156,6 +107,108 @@ async function analyzeWithGemini(rawText, apiKeyOverride = null) {
   throw lastError || new Error('Không thể kết nối đến dịch vụ AI.');
 }
 
+/**
+ * Gọi API Google Gemini với xử lý lỗi, timeout và áp dụng lớp luật cứng bảo vệ
+ */
+async function analyzeWithGemini(rawText, apiKeyOverride = null) {
+  const apiKey = apiKeyOverride || process.env.GEMINI_API_KEY;
+
+  if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
+    throw new Error('MISSING_API_KEY');
+  }
+
+  // 1. Che thông tin nhạy cảm trước khi gửi tới API bên thứ 3 (Bảo vệ quyền riêng tư)
+  const maskedText = maskSensitiveData(rawText);
+
+  const requestBody = {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `${GEMINI_SYSTEM_PROMPT}\n\nNỘI DUNG TIN NHẮN CẦN PHÂN TÍCH:\n"""\n${maskedText}\n"""`
+          }
+        ]
+      }
+    ],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: 'application/json'
+    }
+  };
+
+  const { modelName, responseContent } = await callGeminiModels(requestBody, apiKey);
+
+  // Trích xuất JSON từ phản hồi
+  let parsedJson;
+  try {
+    parsedJson = JSON.parse(responseContent);
+  } catch (parseErr) {
+    const jsonMatch = responseContent.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      parsedJson = JSON.parse(jsonMatch[0]);
+    } else {
+      throw new Error('Không thể phân tích định dạng JSON từ phản hồi của Gemini.');
+    }
+  }
+
+  // 3. BẮT BUỘC: Đi qua Lớp luật cứng độc lập (Guardrails) bảo vệ
+  const safeResult = applyGuardrails(parsedJson, rawText);
+  safeResult.analyzed_by = 'gemini_ai';
+  safeResult.model_used = modelName;
+
+  return safeResult;
+}
+
+const FOLLOW_UP_SYSTEM_PROMPT = `Bạn là "Trợ lý Lá Chắn" hỗ trợ giải đáp thắc mắc cho người lớn tuổi về tin nhắn nghi ngờ lừa đảo.
+Quy tắc trả lời BẮT BUỘC:
+1. Trả lời ngắn gọn từ 2 đến 4 câu tiếng Việt, dùng từ ngữ đời thường, ấm áp, dễ hiểu (để đọc thành tiếng cho người cao tuổi nghe rõ).
+2. Xưng hô với người dùng là "bạn". Không dùng thuật ngữ kỹ thuật phức tạp.
+3. Không bao giờ khẳng định một tin nhắn lạ là an toàn 100%, không bao giờ khuyên nhập mật khẩu hay mã OTP.
+4. Nếu người dùng lỡ bấm link hoặc chuyển tiền, khuyên bình tĩnh khóa thẻ ngân hàng ngay (gọi tổng đài ngân hàng hoặc nhờ con cháu) và báo tổng đài 156 hoặc công an gần nhất.`;
+
+/**
+ * Hỏi thêm Trợ lý Lá Chắn dựa trên kết quả phân tích hiện tại
+ */
+async function askFollowUpWithGemini(question, context = {}, apiKeyOverride = null) {
+  const apiKey = apiKeyOverride || process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
+    throw new Error('MISSING_API_KEY');
+  }
+
+  const maskedQuestion = maskSensitiveData(String(question || '').trim());
+  const maskedMessage = maskSensitiveData(String(context.messageText || '').trim().slice(0, 800));
+  const alertLevel = String(context.alertLevel || 'CHƯA RÕ');
+  const scenario = String(context.scenario || 'Chưa xác định');
+  const explanation = String(context.explanation || '').slice(0, 400);
+
+  const prompt = `${FOLLOW_UP_SYSTEM_PROMPT}
+
+NGỮ CẢNH TIN NHẮN VỪA KIỂM TRA:
+- Mức cảnh báo: ${alertLevel}
+- Kịch bản: ${scenario}
+- Giải thích trước đó: ${explanation}
+- Nội dung tin (đã che thông tin riêng tư): ${maskedMessage}
+
+CÂU HỎI CỦA NGƯỜI DÙNG: "${maskedQuestion}"
+
+Hãy trả lời trực tiếp bằng văn bản thuần (không markdown, không dấu sao), ngắn gọn, dễ nghe:`;
+
+  const requestBody = {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.2 }
+  };
+
+  const { modelName, responseContent } = await callGeminiModels(requestBody, apiKey);
+  return {
+    answer: responseContent.trim(),
+    answered_by: 'gemini_ai',
+    model_used: modelName
+  };
+}
+
 module.exports = {
-  analyzeWithGemini
+  analyzeWithGemini,
+  askFollowUpWithGemini,
+  buildOfflineFollowUpAnswer
 };
