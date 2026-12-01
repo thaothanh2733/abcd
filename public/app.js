@@ -28,6 +28,8 @@ let speechBoundaryOffset = 0;
 let speechRecognition = null;
 let speechRecognitionResult = '';
 let speechRecognitionError = null;
+let speechRecognitionRestartTimer = null;
+let speechRecognitionStopRequested = false;
 let followupRecognition = null;
 let followupRequestSequence = 0;
 let followupRequestInProgress = false;
@@ -1500,6 +1502,8 @@ function toggleFollowupSpeechInput() {
     return;
   }
 
+  cancelSpeechInput();
+  stopSpeaking();
   const recognition = new Recognition();
   let heardQuestion = false;
   let recognitionError = null;
@@ -1574,6 +1578,21 @@ function createSpeechRecognition() {
   return recognition;
 }
 
+function cancelFollowupSpeechInput() {
+  if (!followupRecognition) return;
+  const recognition = followupRecognition;
+  followupRecognition = null;
+  recognition.onresult = null;
+  recognition.onerror = null;
+  recognition.onend = null;
+  setFollowupMicIdle();
+  try {
+    recognition.abort();
+  } catch (error) {
+    console.warn('Không thể hủy nhận giọng nói câu hỏi:', error);
+  }
+}
+
 function setListeningState(listening) {
   speechInputBtn.classList.toggle('is-listening', listening);
   speechInputBtn.setAttribute('aria-pressed', String(listening));
@@ -1582,99 +1601,164 @@ function setListeningState(listening) {
     : '🎙️ BẤM ĐỂ NÓI';
 }
 
+function finishSpeechInput() {
+ speechRecognitionStopRequested = false;
+ setListeningState(false);
+
+ if (speechRecognitionResult) {
+   textInput.value = speechRecognitionResult;
+   updateCharCount();
+   speechInputStatus.textContent = 'Đã ghi lại nội dung. Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.';
+ } else if (speechRecognitionError === 'not-allowed') {
+   speechInputStatus.textContent = 'Micro chưa được cấp quyền. Hãy cho phép dùng micro trong cài đặt trình duyệt.';
+ } else if (speechRecognitionError === 'service-not-allowed') {
+   speechInputStatus.textContent = 'Trình duyệt không cho dùng dịch vụ nghe trực tiếp. Hãy dùng micro trên bàn phím.';
+   textInput.focus();
+ } else if (speechRecognitionError === 'network') {
+   speechInputStatus.textContent = 'Không kết nối được dịch vụ nhận dạng. Hãy thử lại khi có mạng hoặc dùng micro trên bàn phím.';
+   textInput.focus();
+ } else if (speechRecognitionError === 'no-speech') {
+   speechInputStatus.textContent = 'Chưa nghe thấy giọng nói. Hãy chạm vào ô nhập rồi dùng micro trên bàn phím.';
+   textInput.focus();
+ } else if (speechRecognitionError === 'aborted') {
+   speechInputStatus.textContent = 'Chưa nhận được giọng nói. Hãy thử lại hoặc dùng micro trên bàn phím.';
+ } else {
+   speechInputStatus.textContent = 'Chưa nhận được nội dung. Bạn hãy thử nói lại hoặc dán tin nhắn.';
+ }
+}
+
+function startSpeechInputSession(previousText = '') {
+ const recognition = createSpeechRecognition();
+ if (!recognition) {
+   speechRecognition = null;
+   finishSpeechInput();
+   speechInputStatus.textContent = 'Trình duyệt chưa hỗ trợ nghe trực tiếp. Hãy chạm vào ô nhập rồi chọn biểu tượng micro trên bàn phím.';
+   textInput.focus();
+   textInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
+   return;
+ }
+
+ speechRecognition = recognition;
+ let sessionHasTranscript = false;
+ speechRecognitionError = null;
+ setListeningState(true);
+ speechInputStatus.textContent = previousText
+   ? 'Đang nghe tiếp. Nội dung bạn nói sẽ được nối vào ô nhập.'
+   : 'Đang nghe. Hãy nói chậm, từng câu ngắn; chạm lần nữa để kết thúc.';
+
+ recognition.onresult = (event) => {
+   if (speechRecognition !== recognition) return;
+   let transcript = '';
+   for (let index = 0; index < event.results.length; index += 1) {
+     transcript += event.results[index][0].transcript;
+   }
+   const currentTranscript = transcript.trim();
+   if (currentTranscript) sessionHasTranscript = true;
+   speechRecognitionResult = [previousText, currentTranscript].filter(Boolean).join(' ');
+   textInput.value = speechRecognitionResult;
+   updateCharCount();
+ };
+
+ recognition.onerror = (event) => {
+   if (speechRecognition !== recognition) return;
+   speechRecognitionError = event.error;
+   if (event.error === 'not-allowed') {
+     speechInputStatus.textContent = 'Micro chưa được cấp quyền. Hãy cho phép dùng micro trong cài đặt trình duyệt.';
+   } else if (event.error === 'service-not-allowed') {
+     speechInputStatus.textContent = 'Trình duyệt không cho dùng dịch vụ nghe trực tiếp. Hãy dùng micro trên bàn phím.';
+   } else if (event.error === 'network') {
+     speechInputStatus.textContent = 'Không kết nối được dịch vụ nhận dạng. Hãy thử lại khi có mạng hoặc dùng micro trên bàn phím.';
+   } else if (event.error !== 'aborted') {
+     speechInputStatus.textContent = 'Chưa nghe rõ giọng nói. Hãy thử lại hoặc dùng micro trên bàn phím.';
+   }
+ };
+
+ recognition.onend = () => {
+   if (speechRecognition !== recognition) return;
+   speechRecognition = null;
+   if (!speechRecognitionStopRequested &&
+       !speechRecognitionError &&
+       sessionHasTranscript) {
+     speechRecognitionRestartTimer = window.setTimeout(() => {
+       speechRecognitionRestartTimer = null;
+       if (!speechRecognitionStopRequested) {
+         startSpeechInputSession(speechRecognitionResult);
+       }
+     }, 250);
+     return;
+   }
+   finishSpeechInput();
+ };
+
+ try {
+   recognition.start();
+ } catch (error) {
+   if (speechRecognition === recognition) speechRecognition = null;
+   speechRecognitionError = 'start-failed';
+   finishSpeechInput();
+   speechInputStatus.textContent = 'Không thể bật micro trực tiếp. Hãy chạm vào ô nhập rồi dùng micro trên bàn phím.';
+   console.error('Không thể bắt đầu nhận dạng giọng nói:', error);
+   textInput.focus();
+ }
+}
+
 speechInputBtn.addEventListener('click', () => {
-  if (speechRecognition) {
-    speechRecognition.stop();
+ if (speechRecognition || speechRecognitionRestartTimer) {
+   speechRecognitionStopRequested = true;
+   if (speechRecognitionRestartTimer) {
+     window.clearTimeout(speechRecognitionRestartTimer);
+     speechRecognitionRestartTimer = null;
+     finishSpeechInput();
+     return;
+   }
+   try {
+     speechRecognition.stop();
+   } catch (error) {
+     console.error('Không thể dừng nhận dạng giọng nói:', error);
+     const recognition = speechRecognition;
+     speechRecognition = null;
+     if (recognition) {
+       try {
+         recognition.abort();
+       } catch (abortError) {
+         console.warn('Không thể hủy phiên nhận dạng giọng nói:', abortError);
+       }
+     }
+     finishSpeechInput();
+   }
     return;
   }
 
-  speechRecognition = createSpeechRecognition();
-  if (!speechRecognition) {
-    speechInputStatus.textContent = 'Trình duyệt chưa hỗ trợ nghe trực tiếp. Hãy chạm vào ô nhập rồi chọn biểu tượng micro trên bàn phím.';
-    textInput.focus();
-    textInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    return;
-  }
-
+ cancelFollowupSpeechInput();
+ stopSpeaking();
+ speechRecognitionStopRequested = false;
   speechRecognitionResult = '';
   speechRecognitionError = null;
-  speechInputStatus.textContent = 'Đang nghe. Hãy nói chậm, từng câu ngắn; chạm lần nữa để kết thúc.';
-  setListeningState(true);
-
-  const recognition = speechRecognition;
-  recognition.onresult = (event) => {
-    if (speechRecognition !== recognition) return;
-    let transcript = '';
-    for (let index = 0; index < event.results.length; index += 1) {
-      transcript += event.results[index][0].transcript;
-    }
-    speechRecognitionResult = transcript.trim();
-    textInput.value = speechRecognitionResult;
-    updateCharCount();
-  };
-
-  recognition.onerror = (event) => {
-    if (speechRecognition !== recognition) return;
-    speechRecognitionError = event.error;
-    if (event.error === 'not-allowed') {
-      speechInputStatus.textContent = 'Micro chưa được cấp quyền. Hãy cho phép dùng micro trong cài đặt trình duyệt.';
-    } else if (event.error === 'service-not-allowed') {
-      speechInputStatus.textContent = 'Trình duyệt không cho dùng dịch vụ nghe trực tiếp. Hãy dùng micro trên bàn phím.';
-    } else if (event.error === 'network') {
-      speechInputStatus.textContent = 'Không kết nối được dịch vụ nhận dạng. Hãy thử lại khi có mạng hoặc dùng micro trên bàn phím.';
-    } else if (event.error !== 'aborted') {
-      speechInputStatus.textContent = 'Chưa nghe rõ giọng nói. Hãy thử lại hoặc dùng micro trên bàn phím.';
-    }
-  };
-
-  recognition.onend = () => {
-    if (speechRecognition !== recognition) return;
-    speechRecognition = null;
-    setListeningState(false);
-
-    if (speechRecognitionResult) {
-      textInput.value = speechRecognitionResult;
-      updateCharCount();
-      speechInputStatus.textContent = 'Đã ghi lại nội dung. Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.';
-    } else if (speechRecognitionError === 'not-allowed') {
-      speechInputStatus.textContent = 'Micro chưa được cấp quyền. Hãy cho phép dùng micro trong cài đặt trình duyệt.';
-    } else if (speechRecognitionError === 'service-not-allowed') {
-      speechInputStatus.textContent = 'Trình duyệt không cho dùng dịch vụ nghe trực tiếp. Hãy dùng micro trên bàn phím.';
-      textInput.focus();
-    } else if (speechRecognitionError === 'network') {
-      speechInputStatus.textContent = 'Không kết nối được dịch vụ nhận dạng. Hãy thử lại khi có mạng hoặc dùng micro trên bàn phím.';
-      textInput.focus();
-    } else if (speechRecognitionError === 'no-speech') {
-      speechInputStatus.textContent = 'Chưa nghe thấy giọng nói. Hãy chạm vào ô nhập rồi dùng micro trên bàn phím.';
-      textInput.focus();
-    } else if (speechRecognitionError === 'aborted') {
-      speechInputStatus.textContent = 'Chưa nhận được giọng nói. Hãy thử lại hoặc dùng micro trên bàn phím.';
-    } else {
-      speechInputStatus.textContent = 'Chưa nhận được nội dung. Bạn hãy thử nói lại hoặc dán tin nhắn.';
-    }
-  };
-
-  try {
-    recognition.start();
-  } catch (error) {
-    speechRecognition = null;
-    setListeningState(false);
-    speechInputStatus.textContent = 'Không thể bật micro trực tiếp. Hãy chạm vào ô nhập rồi dùng micro trên bàn phím.';
-    console.error('Không thể bắt đầu nhận dạng giọng nói:', error);
-    textInput.focus();
-  }
+ startSpeechInputSession();
 });
 
 function cancelSpeechInput() {
-  if (!speechRecognition) return;
-
   const recognition = speechRecognition;
+ if (speechRecognitionRestartTimer) {
+   window.clearTimeout(speechRecognitionRestartTimer);
+   speechRecognitionRestartTimer = null;
+ }
+ speechRecognitionStopRequested = true;
   speechRecognition = null;
   speechRecognitionResult = '';
   speechRecognitionError = null;
   setListeningState(false);
   speechInputStatus.textContent = '';
-  recognition.stop();
+ if (recognition) {
+   recognition.onresult = null;
+   recognition.onerror = null;
+   recognition.onend = null;
+   try {
+     recognition.abort();
+   } catch (error) {
+     console.warn('Không thể hủy nhận dạng giọng nói:', error);
+   }
+ }
 }
 
 const SMS_DEMO_QUESTION = 'Bạn vừa nhận được một tin nhắn lạ. Bạn có muốn kiểm tra không? Nếu có, hãy nói CÓ. Nếu không, hãy nói KHÔNG.';

@@ -408,7 +408,20 @@ console.log('================================================================\n'
     followupSpeechHandler.includes('recognition.interimResults = true') &&
     onFollowupResult.includes('followupInput.value = transcript.trim()') &&
     onFollowupEnd.includes('submitFollowupQuestion()') &&
+    followupSpeechHandler.includes('cancelSpeechInput()') &&
+    followupSpeechHandler.includes('stopSpeaking()') &&
     css.includes('.followup-mic-btn.is-listening');
+  const speechInputHandler = app.slice(
+    app.indexOf('function startSpeechInputSession('),
+    app.indexOf('function cancelSpeechInput()')
+  );
+  const hasRepeatableSpeechInput = speechInputHandler.includes('sessionHasTranscript') &&
+    speechInputHandler.includes('speechRecognitionRestartTimer = window.setTimeout') &&
+    speechInputHandler.includes('startSpeechInputSession(speechRecognitionResult)') &&
+    app.includes('let speechRecognitionRestartTimer = null') &&
+    !app.includes('speechInputRestartTimer') &&
+    app.includes('speechRecognitionStopRequested = true') &&
+    app.includes('function cancelFollowupSpeechInput()');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
     !app.includes('QUICK_TEST_MESSAGES') &&
@@ -447,6 +460,7 @@ console.log('================================================================\n'
     hasThemeToggle && hasDarkPalette && hasDarkModeFocus && hasReadableDarkHelpers &&
     hasHistorySidebar && hasVoiceAndSmsAccessibility && hasPerformanceAndSharing &&
     hasSeniorFriendlyQrDisplay && hasAnalysisTimeoutFallback && hasLiveFollowupSpeech &&
+    hasRepeatableSpeechInput &&
     hasSeniorSafetyFeatures && hasGuideTab;
   recordTest(
     11,
