@@ -26,6 +26,7 @@ let pausedSpeech = null;
 let currentSpeechOnEnd = null;
 let speechBoundaryOffset = 0;
 let speechRecognition = null;
+let speechRecognitionEngine = null;
 let speechRecognitionResult = '';
 let speechRecognitionError = null;
 let speechRecognitionStopTimer = null;
@@ -1655,7 +1656,7 @@ function scheduleSpeechInputSilenceTimer(recognition) {
 }
 
 function startSpeechInputSession(previousText = '') {
- const recognition = createSpeechRecognition();
+ const recognition = speechRecognitionEngine || createSpeechRecognition();
  if (!recognition) {
    speechRecognition = null;
    finishSpeechInput();
@@ -1666,6 +1667,7 @@ function startSpeechInputSession(previousText = '') {
  }
 
  recognition.continuous = false;
+ speechRecognitionEngine = recognition;
  speechRecognition = recognition;
  speechRecognitionError = null;
  speechRecognitionHadResult = false;
@@ -1720,6 +1722,7 @@ function startSpeechInputSession(previousText = '') {
    recognition.start();
  } catch (error) {
    if (speechRecognition === recognition) speechRecognition = null;
+   if (speechRecognitionEngine === recognition) speechRecognitionEngine = null;
    clearSpeechInputTimers();
    speechRecognitionError = 'start-failed';
    finishSpeechInput();
@@ -1732,6 +1735,7 @@ function startSpeechInputSession(previousText = '') {
 function forceFinishSpeechInput(recognition) {
  if (speechRecognition !== recognition) return;
  speechRecognition = null;
+ if (speechRecognitionEngine === recognition) speechRecognitionEngine = null;
  clearSpeechInputTimers();
  if (!speechRecognitionHadResult && !speechRecognitionError) {
    speechRecognitionError = 'no-speech';
@@ -1785,6 +1789,7 @@ function cancelSpeechInput() {
   setListeningState(false);
   speechInputStatus.textContent = '';
  if (recognition) {
+   if (speechRecognitionEngine === recognition) speechRecognitionEngine = null;
    recognition.onresult = null;
    recognition.onerror = null;
    recognition.onend = null;
