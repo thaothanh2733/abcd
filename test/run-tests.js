@@ -392,6 +392,23 @@ console.log('================================================================\n'
   const hasAnalysisTimeoutFallback = app.includes('ANALYSIS_TIMEOUT') &&
     app.includes('analysisFallbackNotice.hidden = !fallbackNotice') &&
     html.includes('id="analysisFallbackNotice"');
+  const followupSpeechHandler = app.slice(
+    app.indexOf('function toggleFollowupSpeechInput()'),
+    app.indexOf('function createSpeechRecognition()')
+  );
+  const onFollowupResult = followupSpeechHandler.slice(
+    followupSpeechHandler.indexOf('recognition.onresult'),
+    followupSpeechHandler.indexOf('recognition.onerror')
+  );
+  const onFollowupEnd = followupSpeechHandler.slice(
+    followupSpeechHandler.indexOf('recognition.onend'),
+    followupSpeechHandler.indexOf('try {\n    recognition.start()')
+  );
+  const hasLiveFollowupSpeech = followupSpeechHandler.includes('recognition.continuous = true') &&
+    followupSpeechHandler.includes('recognition.interimResults = true') &&
+    onFollowupResult.includes('followupInput.value = transcript.trim()') &&
+    onFollowupEnd.includes('submitFollowupQuestion()') &&
+    css.includes('.followup-mic-btn.is-listening');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
     !app.includes('QUICK_TEST_MESSAGES') &&
@@ -429,7 +446,7 @@ console.log('================================================================\n'
   const pass = hasMobileMedia && hasFontScaling && hasSeniorFriendlyResults &&
     hasThemeToggle && hasDarkPalette && hasDarkModeFocus && hasReadableDarkHelpers &&
     hasHistorySidebar && hasVoiceAndSmsAccessibility && hasPerformanceAndSharing &&
-    hasSeniorFriendlyQrDisplay && hasAnalysisTimeoutFallback &&
+    hasSeniorFriendlyQrDisplay && hasAnalysisTimeoutFallback && hasLiveFollowupSpeech &&
     hasSeniorSafetyFeatures && hasGuideTab;
   recordTest(
     11,

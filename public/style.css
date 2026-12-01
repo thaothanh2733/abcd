@@ -2421,6 +2421,12 @@ body.dark-mode .settings-phone-button:hover {
   font-weight: 800;
 }
 
+.followup-mic-btn.is-listening {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #ffffff;
+}
+
 .followup-status {
   min-height: 1.5em;
   margin: 0.7rem 0 0;
@@ -2501,6 +2507,12 @@ body.dark-mode .followup-chip {
   border-color: #5eead4;
   background: #242424;
   color: #ccfbf1;
+}
+
+body.dark-mode .followup-mic-btn.is-listening {
+  border-color: #f87171;
+  background: #b91c1c;
+  color: #ffffff;
 }
 
 body.dark-mode .followup-input {

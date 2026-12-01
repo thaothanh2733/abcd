@@ -1476,6 +1476,7 @@ async function submitFollowupQuestion() {
 }
 
 function setFollowupMicIdle() {
+  followupMicBtn.classList.remove('is-listening');
   followupMicBtn.setAttribute('aria-pressed', 'false');
   followupMicBtn.textContent = '🎙️ NÓI';
 }
@@ -1501,35 +1502,36 @@ function toggleFollowupSpeechInput() {
 
   const recognition = new Recognition();
   let heardQuestion = false;
+  let recognitionError = null;
+  followupInput.value = '';
   recognition.lang = 'vi-VN';
-  recognition.continuous = false;
-  recognition.interimResults = false;
+  recognition.continuous = true;
+  recognition.interimResults = true;
   recognition.maxAlternatives = 1;
   followupRecognition = recognition;
+  followupMicBtn.classList.add('is-listening');
   followupMicBtn.setAttribute('aria-pressed', 'true');
-  followupMicBtn.textContent = '⏹️ DỪNG';
-  followupStatus.textContent = 'Đang nghe câu hỏi tiếng Việt...';
+  followupMicBtn.textContent = '🎙️ ĐANG NGHE — CHẠM ĐỂ DỪNG';
+  followupStatus.textContent = 'Đang nghe. Nội dung bạn nói sẽ hiện trong ô câu hỏi.';
 
   recognition.onresult = (event) => {
-    const result = event.results[event.resultIndex];
-    const transcript = result && result[0] ? result[0].transcript.trim() : '';
-    if (!transcript) return;
-    heardQuestion = true;
-    followupInput.value = transcript;
-    try {
-      recognition.stop();
-    } catch (error) {
-      console.warn('Không thể dừng micro sau khi nghe câu hỏi:', error);
+    if (followupRecognition !== recognition) return;
+    let transcript = '';
+    for (let index = 0; index < event.results.length; index += 1) {
+      transcript += event.results[index][0].transcript;
     }
-    submitFollowupQuestion();
+    followupInput.value = transcript.trim();
+    heardQuestion = followupInput.value.length > 0;
   };
 
   recognition.onerror = (event) => {
+    if (followupRecognition !== recognition) return;
+    recognitionError = event.error;
     if (event.error === 'aborted') return;
     followupStatus.textContent = event.error === 'not-allowed' || event.error === 'service-not-allowed'
       ? 'Vui lòng cho phép sử dụng micro trong cài đặt trình duyệt.'
       : event.error === 'no-speech'
-        ? 'Chưa nghe rõ. Hãy thử bấm NÓI lại hoặc nhập câu hỏi.'
+        ? 'Chưa nghe thấy giọng nói. Hãy thử bấm NÓI lại hoặc nhập câu hỏi.'
         : 'Không sử dụng được micro lúc này. Bạn có thể nhập câu hỏi.';
   };
 
@@ -1537,8 +1539,17 @@ function toggleFollowupSpeechInput() {
     if (followupRecognition !== recognition) return;
     followupRecognition = null;
     setFollowupMicIdle();
-    if (!heardQuestion && followupStatus.textContent === 'Đang nghe câu hỏi tiếng Việt...') {
+    if (heardQuestion && followupInput.value.trim().length >= 2) {
+      followupStatus.textContent = 'Đã ghi lại câu hỏi. Đang gửi Trợ lý Lá Chắn...';
+      submitFollowupQuestion();
+    } else if (recognitionError === 'not-allowed' || recognitionError === 'service-not-allowed') {
+      followupStatus.textContent = 'Vui lòng cho phép sử dụng micro trong cài đặt trình duyệt.';
+    } else if (recognitionError === 'network') {
+      followupStatus.textContent = 'Mạng nhận dạng giọng nói bị gián đoạn. Hãy thử lại hoặc nhập câu hỏi.';
+    } else if (recognitionError === 'no-speech' || !heardQuestion) {
       followupStatus.textContent = 'Chưa nghe rõ. Hãy thử bấm NÓI lại hoặc nhập câu hỏi.';
+    } else {
+      followupStatus.textContent = 'Câu hỏi chưa đầy đủ. Hãy nói lại hoặc nhập câu hỏi.';
     }
   };
 
