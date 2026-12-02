@@ -84,7 +84,7 @@ const context = {
   speechRecognitionHadResult: false,
   speechRecognitionSpeechDetected: false,
   speechRecognitionCooldownTimer: null,
-  SPEECH_INPUT_REARM_DELAY: 5000,
+  SPEECH_INPUT_REARM_DELAY: 350,
   followupRecognition: null,
   followupMicBtn: {
     classList: { remove() {} },
@@ -120,46 +120,46 @@ assert.equal(recognitions[0].abortCalled, undefined, 'Silence should not abort a
 recognitions[0].emitEnd();
 assert.equal(isListening(), false, 'The mic should return to idle after silence');
 assert.match(speechInputStatus.textContent, /Đã ghi lại nội dung/);
-assert.equal(speechInputBtn.disabled, true, 'The mic should wait for the browser to release the audio session');
-assert.equal([...timers.values()][0].delay, 5000, 'The browser should get five seconds to release the audio session');
+assert.equal(speechInputBtn.disabled, true, 'The mic should briefly lock to prevent accidental double taps');
+assert.equal([...timers.values()][0].delay, 350, 'Cooldown should be short (350ms) for elderly convenience');
 clickMic();
 assert.equal(recognitions.length, 1, 'A tap during cleanup must not start another session');
 runNextTimer();
 assert.equal(speechInputBtn.disabled, false);
 
 clickMic();
-assert.equal(recognitions.length, 1, 'A second tap should reuse the ended recognition engine');
-recognitions[0].emitResult('tiếp tục');
+assert.equal(recognitions.length, 2, 'A second tap should create a fresh recognition instance so browsers never stall');
+recognitions[1].emitResult('tiếp tục');
 assert.equal(textInput.value, 'Ngày xưa xưa tiếp tục', 'The next phrase should append to the first');
-recognitions[0].emitEnd();
+recognitions[1].emitEnd();
 assert.equal(isListening(), false);
 runNextTimer();
 
 clickMic();
-assert.equal(recognitions.length, 1);
-recognitions[0].emitResult('lượt thứ ba');
+assert.equal(recognitions.length, 3);
+recognitions[2].emitResult('lượt thứ ba');
 clickMic();
-assert.equal(recognitions[0].stopCalled, true, 'Tapping during listening should request a graceful stop');
+assert.equal(recognitions[2].stopCalled, true, 'Tapping during listening should request a graceful stop');
 runNextTimer();
-assert.equal(recognitions[0].abortCalled, true, 'A stuck stop should abort and release the recognizer');
+assert.equal(recognitions[2].abortCalled, true, 'A stuck stop should abort and release the recognizer');
 assert.equal(isListening(), false, 'A stuck stop should not leave the button in listening state');
 runNextTimer();
 
 clickMic();
-assert.equal(recognitions.length, 2, 'A forced abort should use a fresh recognizer next time');
+assert.equal(recognitions.length, 4, 'A forced abort should use a fresh recognizer next time');
 runNextTimer();
-assert.equal(recognitions[1].stopCalled, true, 'No speech should also end gracefully first');
+assert.equal(recognitions[3].stopCalled, true, 'No speech should also end gracefully first');
 runNextTimer();
-assert.equal(recognitions[1].abortCalled, true, 'An idle mic should release when no speech is detected');
+assert.equal(recognitions[3].abortCalled, true, 'An idle mic should release when no speech is detected');
 assert.equal(isListening(), false);
 assert.match(speechInputStatus.textContent, /Chưa nghe rõ giọng nói/);
 assert.match(speechInputStatus.textContent, /chạm nút micro để thử lại/);
 runNextTimer();
 
 clickMic();
-assert.equal(recognitions.length, 3, 'The mic should remain reusable after an empty attempt');
-recognitions[2].emitSpeechStart();
-recognitions[2].emitEnd();
+assert.equal(recognitions.length, 5, 'The mic should remain reusable after an empty attempt');
+recognitions[4].emitSpeechStart();
+recognitions[4].emitEnd();
 assert.match(speechInputStatus.textContent, /Đã nghe thấy giọng nói nhưng chưa nhận ra chữ/);
 runNextTimer();
 

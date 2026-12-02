@@ -419,9 +419,9 @@ console.log('================================================================\n'
   const hasRepeatableSpeechInput = speechInputHandler.includes('recognition.continuous = false') &&
     speechInputHandler.includes('speechRecognitionResult = textInput.value.trim()') &&
   app.includes('let speechRecognitionEngine = null') &&
-  app.includes('speechRecognitionEngine || createSpeechRecognition()') &&
+  app.includes('const recognition = createSpeechRecognition()') &&
   app.includes('function delaySpeechInputRearm()') &&
-  app.includes('SPEECH_INPUT_REARM_DELAY = 5000') &&
+  app.includes('SPEECH_INPUT_REARM_DELAY = 350') &&
     app.includes('let speechRecognitionStopTimer = null') &&
     app.includes('let speechRecognitionSilenceTimer = null') &&
     app.includes('speechRecognitionStopTimer = window.setTimeout') &&

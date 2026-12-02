@@ -34,7 +34,7 @@ let speechRecognitionSilenceTimer = null;
 let speechRecognitionHadResult = false;
 let speechRecognitionSpeechDetected = false;
 let speechRecognitionCooldownTimer = null;
-const SPEECH_INPUT_REARM_DELAY = 5000;
+const SPEECH_INPUT_REARM_DELAY = 350;
 let followupRecognition = null;
 let followupRequestSequence = 0;
 let followupRequestInProgress = false;
@@ -1641,63 +1641,62 @@ function delaySpeechInputRearm() {
   speechInputBtn.disabled = true;
   speechInputBtn.classList.remove('is-listening');
   speechInputBtn.setAttribute('aria-pressed', 'false');
-  speechInputBtn.textContent = '🎙️ ĐANG LÀM MỚI MICRO...';
+  speechInputBtn.textContent = '🎙️ BẤM ĐỂ NÓI';
   speechRecognitionCooldownTimer = window.setTimeout(() => {
     speechRecognitionCooldownTimer = null;
     speechInputBtn.disabled = false;
     setListeningState(false);
-    speechInputStatus.textContent = speechInputStatus.textContent
-      .replace(' Micro đang làm mới; chờ 5 giây rồi thử lại.', '');
   }, SPEECH_INPUT_REARM_DELAY);
 }
 
 function finishAndRearmSpeechInput() {
   finishSpeechInput();
-  speechInputStatus.textContent += ' Micro đang làm mới; chờ 5 giây rồi thử lại.';
   delaySpeechInputRearm();
 }
 
 function clearSpeechInputTimers() {
- if (speechRecognitionStopTimer) {
-   window.clearTimeout(speechRecognitionStopTimer);
-   speechRecognitionStopTimer = null;
- }
- if (speechRecognitionSilenceTimer) {
-   window.clearTimeout(speechRecognitionSilenceTimer);
-   speechRecognitionSilenceTimer = null;
- }
+  if (speechRecognitionStopTimer) {
+    window.clearTimeout(speechRecognitionStopTimer);
+    speechRecognitionStopTimer = null;
+  }
+  if (speechRecognitionSilenceTimer) {
+    window.clearTimeout(speechRecognitionSilenceTimer);
+    speechRecognitionSilenceTimer = null;
+  }
 }
 
 function scheduleSpeechInputSilenceTimer(recognition, timeoutOverride) {
- if (speechRecognitionSilenceTimer) {
-   window.clearTimeout(speechRecognitionSilenceTimer);
- }
- const idleLimit = timeoutOverride || (speechRecognitionHadResult ? 2500 : 10000);
- speechRecognitionSilenceTimer = window.setTimeout(() => {
-   if (speechRecognition !== recognition) return;
-   if (!speechRecognitionHadResult && !speechRecognitionSpeechDetected && !speechRecognitionError) {
-     speechRecognitionError = 'no-speech';
-   }
-   stopSpeechInputSession(recognition);
- }, idleLimit);
+  if (speechRecognitionSilenceTimer) {
+    window.clearTimeout(speechRecognitionSilenceTimer);
+  }
+  const idleLimit = timeoutOverride || (speechRecognitionHadResult ? 4500 : 12000);
+  speechRecognitionSilenceTimer = window.setTimeout(() => {
+    if (speechRecognition !== recognition) return;
+    if (!speechRecognitionHadResult && !speechRecognitionSpeechDetected && !speechRecognitionError) {
+      speechRecognitionError = 'no-speech';
+    }
+    stopSpeechInputSession(recognition);
+  }, idleLimit);
 }
 
 function startSpeechInputSession(previousText = '') {
- if (speechRecognitionCooldownTimer) {
-   speechInputStatus.textContent = 'Micro đang làm mới. Vui lòng đợi một chút rồi thử lại.';
-   return;
- }
- const recognition = speechRecognitionEngine || createSpeechRecognition();
- if (!recognition) {
-   speechRecognition = null;
-   speechInputStatus.textContent = 'Trình duyệt này chưa hỗ trợ nhận dạng giọng nói. Bạn có thể dán tin nhắn vào ô nhập.';
-   textInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
-   return;
- }
+  if (speechRecognitionCooldownTimer) {
+    speechInputStatus.textContent = 'Micro đang chuẩn bị, bạn bấm lại sau một tích tắc nhé.';
+    return;
+  }
+  // Luôn tạo phiên nhận diện mới hoàn toàn để tránh lỗi trình duyệt kẹt sau lần nói đầu tiên
+  const recognition = createSpeechRecognition();
+  if (!recognition) {
+    speechRecognition = null;
+    speechRecognitionEngine = null;
+    speechInputStatus.textContent = 'Trình duyệt này chưa hỗ trợ nhận dạng giọng nói. Bạn có thể dán tin nhắn vào ô nhập.';
+    textInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return;
+  }
 
- recognition.continuous = false;
- speechRecognitionEngine = recognition;
- speechRecognition = recognition;
+  recognition.continuous = false;
+  speechRecognitionEngine = recognition;
+  speechRecognition = recognition;
  speechRecognitionError = null;
  speechRecognitionHadResult = false;
  speechRecognitionSpeechDetected = false;
@@ -1771,6 +1770,7 @@ function startSpeechInputSession(previousText = '') {
  recognition.onend = () => {
    if (speechRecognition !== recognition) return;
    speechRecognition = null;
+   if (speechRecognitionEngine === recognition) speechRecognitionEngine = null;
    clearSpeechInputTimers();
    if (!speechRecognitionHadResult && !speechRecognitionSpeechDetected && !speechRecognitionError) {
      speechRecognitionError = 'no-speech';
