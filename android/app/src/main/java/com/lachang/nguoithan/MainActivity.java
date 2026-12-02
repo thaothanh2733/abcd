@@ -24,7 +24,7 @@ import org.json.JSONObject;
 public class MainActivity extends AppCompatActivity {
 
     private static final int REQUEST_PICK_FAMILY_CONTACT = 7401;
-    private static final String APP_HOST = "thanhthaohihihihi.vercel.app";
+    private static final String APP_HOST = "lachannguoithan-vn.vercel.app";
     private static final String CONTACT_PICKER_SCHEME = "lachan";
     private static MainActivity instance;
     private WebView webView;
