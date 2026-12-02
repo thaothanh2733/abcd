@@ -34,7 +34,7 @@ let speechRecognitionSilenceTimer = null;
 let speechRecognitionHadResult = false;
 let speechRecognitionSpeechDetected = false;
 let speechRecognitionCooldownTimer = null;
-const SPEECH_INPUT_REARM_DELAY = 2000;
+const SPEECH_INPUT_REARM_DELAY = 5000;
 let followupRecognition = null;
 let followupRequestSequence = 0;
 let followupRequestInProgress = false;
@@ -1654,13 +1654,13 @@ function delaySpeechInputRearm() {
     speechInputBtn.disabled = false;
     setListeningState(false);
     speechInputStatus.textContent = speechInputStatus.textContent
-      .replace(' Micro đang làm mới; chờ 2 giây rồi thử lại.', '');
+      .replace(' Micro đang làm mới; chờ 5 giây rồi thử lại.', '');
   }, SPEECH_INPUT_REARM_DELAY);
 }
 
 function finishAndRearmSpeechInput() {
   finishSpeechInput();
-  speechInputStatus.textContent += ' Micro đang làm mới; chờ 2 giây rồi thử lại.';
+  speechInputStatus.textContent += ' Micro đang làm mới; chờ 5 giây rồi thử lại.';
   delaySpeechInputRearm();
 }
 

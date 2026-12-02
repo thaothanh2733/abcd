@@ -70,9 +70,9 @@ const keyboardDictationBtn = {
 const context = {
   window: {
     SpeechRecognition: MockSpeechRecognition,
-    setTimeout(callback) {
+    setTimeout(callback, delay) {
       const id = ++nextTimerId;
-      timers.set(id, callback);
+      timers.set(id, { callback, delay });
       return id;
     },
     clearTimeout(id) { timers.delete(id); }
@@ -90,7 +90,7 @@ const context = {
   speechRecognitionHadResult: false,
   speechRecognitionSpeechDetected: false,
   speechRecognitionCooldownTimer: null,
-  SPEECH_INPUT_REARM_DELAY: 2000,
+  SPEECH_INPUT_REARM_DELAY: 5000,
   followupRecognition: null,
   followupMicBtn: {
     classList: { remove() {} },
@@ -108,10 +108,10 @@ const clickMic = () => {
   if (!speechInputBtn.disabled) buttonListeners.click();
 };
 const runNextTimer = () => {
-  const [id, callback] = [...timers.entries()][0];
+  const [id, timer] = [...timers.entries()][0];
   assert.notEqual(id, undefined, 'A timer should be pending');
   timers.delete(id);
-  callback();
+  timer.callback();
 };
 const isListening = () => buttonClasses.has('is-listening');
 
@@ -127,6 +127,7 @@ recognitions[0].emitEnd();
 assert.equal(isListening(), false, 'The mic should return to idle after silence');
 assert.match(speechInputStatus.textContent, /Đã ghi lại nội dung/);
 assert.equal(speechInputBtn.disabled, true, 'The mic should wait for Safari to release the audio session');
+assert.equal([...timers.values()][0].delay, 5000, 'Safari should get five seconds to release the audio session');
 clickMic();
 assert.equal(recognitions.length, 1, 'A tap during cleanup must not start another session');
 runNextTimer();
