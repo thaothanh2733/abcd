@@ -126,7 +126,6 @@ const fontSizeIndicator = document.getElementById('fontSizeIndicator');
 const themeBtn = document.getElementById('contrastBtn');
 const speechInputBtn = document.getElementById('speechInputBtn');
 const speechInputStatus = document.getElementById('speechInputStatus');
-const keyboardDictationBtn = document.getElementById('keyboardDictationBtn');
 const smsDemoBtn = document.getElementById('smsDemoBtn');
 const smsDemoDialog = document.getElementById('smsDemoDialog');
 const smsDemoAcceptBtn = document.getElementById('smsDemoAcceptBtn');
@@ -1611,34 +1610,28 @@ function finishSpeechInput() {
  setListeningState(false);
 
  if (speechRecognitionHadResult) {
-   keyboardDictationBtn.hidden = true;
    textInput.value = speechRecognitionResult;
    updateCharCount();
    speechInputStatus.textContent = 'Đã ghi lại nội dung. Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.';
  } else if (speechRecognitionError === 'not-allowed') {
-   offerKeyboardDictation('Safari chưa được cấp quyền nhận dạng. Bạn có thể dùng micro trên bàn phím iPhone.');
+   speechInputStatus.textContent = 'Chưa được cấp quyền dùng micro. Hãy cho phép quyền micro trong cài đặt trình duyệt rồi thử lại.';
  } else if (speechRecognitionError === 'service-not-allowed') {
-   offerKeyboardDictation('Safari không cho dùng dịch vụ nghe trực tiếp. Hãy dùng micro trên bàn phím iPhone.');
+   speechInputStatus.textContent = 'Trình duyệt chưa thể nhận dạng giọng nói. Bạn có thể dán tin nhắn vào ô nhập.';
  } else if (speechRecognitionError === 'network') {
-   offerKeyboardDictation('Không kết nối được dịch vụ nghe. Hãy thử micro trên bàn phím iPhone.');
+   speechInputStatus.textContent = 'Không kết nối được để nhận dạng giọng nói. Hãy kiểm tra mạng rồi thử lại, hoặc dán tin nhắn.';
  } else if (speechRecognitionError === 'no-speech') {
-   offerKeyboardDictation('Safari mở micro nhưng không nhận được giọng nói. Hãy dùng micro trên bàn phím iPhone.');
+   speechInputStatus.textContent = 'Chưa nghe rõ giọng nói. Hãy chạm nút micro để thử lại, hoặc dán tin nhắn.';
  } else if (speechRecognitionError === 'aborted') {
-   offerKeyboardDictation('Phiên nghe đã bị ngắt. Hãy thử lại hoặc dùng micro trên bàn phím iPhone.');
+   speechInputStatus.textContent = 'Lượt nghe đã dừng. Hãy chạm nút micro để thử lại.';
  } else if (speechRecognitionError === 'no-match') {
-   offerKeyboardDictation('Micro đã nhận âm thanh nhưng Safari không tạo được chữ. Hãy dùng micro trên bàn phím iPhone.');
+   speechInputStatus.textContent = 'Đã nghe thấy giọng nói nhưng chưa nhận ra chữ. Hãy nói chậm, rõ rồi thử lại.';
  } else if (speechRecognitionSpeechDetected) {
-   offerKeyboardDictation('Safari phát hiện giọng nói nhưng không tạo được chữ. Hãy dùng micro trên bàn phím iPhone.');
+   speechInputStatus.textContent = 'Đã nghe thấy giọng nói nhưng chưa nhận ra chữ. Hãy nói chậm, rõ rồi thử lại.';
  } else if (!speechRecognitionHadResult) {
-   offerKeyboardDictation('Chưa nhận được giọng nói. Hãy thử micro trên bàn phím iPhone.');
+   speechInputStatus.textContent = 'Chưa nghe rõ giọng nói. Hãy chạm nút micro để thử lại, hoặc dán tin nhắn.';
  } else {
    speechInputStatus.textContent = 'Chưa nhận được nội dung. Bạn hãy thử nói lại hoặc dán tin nhắn.';
  }
-}
-
-function offerKeyboardDictation(message) {
-  speechInputStatus.textContent = message;
-  keyboardDictationBtn.hidden = false;
 }
 
 function delaySpeechInputRearm() {
@@ -1697,7 +1690,7 @@ function startSpeechInputSession(previousText = '') {
  const recognition = speechRecognitionEngine || createSpeechRecognition();
  if (!recognition) {
    speechRecognition = null;
-   offerKeyboardDictation('Trình duyệt chưa hỗ trợ nghe trực tiếp. Hãy dùng micro trên bàn phím.');
+   speechInputStatus.textContent = 'Trình duyệt này chưa hỗ trợ nhận dạng giọng nói. Bạn có thể dán tin nhắn vào ô nhập.';
    textInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
    return;
  }
@@ -1705,7 +1698,6 @@ function startSpeechInputSession(previousText = '') {
  recognition.continuous = false;
  speechRecognitionEngine = recognition;
  speechRecognition = recognition;
- keyboardDictationBtn.hidden = true;
  speechRecognitionError = null;
  speechRecognitionHadResult = false;
  speechRecognitionSpeechDetected = false;
@@ -1730,7 +1722,7 @@ function startSpeechInputSession(previousText = '') {
 
  recognition.onstart = () => {
    if (speechRecognition === recognition) {
-     speechInputStatus.textContent = 'Safari đã mở micro. Hãy nói để chữ xuất hiện trong ô nhập.';
+      speechInputStatus.textContent = 'Micro đã bật. Hãy nói để chữ xuất hiện trong ô nhập.';
    }
  };
 
@@ -1768,11 +1760,11 @@ function startSpeechInputSession(previousText = '') {
    if (event.error === 'not-allowed') {
      speechInputStatus.textContent = 'Micro chưa được cấp quyền. Hãy cho phép dùng micro trong cài đặt trình duyệt.';
    } else if (event.error === 'service-not-allowed') {
-     speechInputStatus.textContent = 'Trình duyệt không cho dùng dịch vụ nghe trực tiếp. Hãy dùng micro trên bàn phím.';
+     speechInputStatus.textContent = 'Trình duyệt chưa thể nhận dạng giọng nói. Bạn có thể dán tin nhắn vào ô nhập.';
    } else if (event.error === 'network') {
-     speechInputStatus.textContent = 'Không kết nối được dịch vụ nhận dạng. Hãy thử lại khi có mạng hoặc dùng micro trên bàn phím.';
+     speechInputStatus.textContent = 'Không kết nối được để nhận dạng giọng nói. Hãy kiểm tra mạng rồi thử lại, hoặc dán tin nhắn.';
    } else if (event.error !== 'aborted') {
-     speechInputStatus.textContent = 'Chưa nghe rõ giọng nói. Hãy thử lại hoặc dùng micro trên bàn phím.';
+     speechInputStatus.textContent = 'Chưa nghe rõ giọng nói. Hãy chạm nút micro để thử lại, hoặc dán tin nhắn.';
    }
  };
 
@@ -1803,9 +1795,8 @@ function startSpeechInputSession(previousText = '') {
    clearSpeechInputTimers();
    speechRecognitionError = 'start-failed';
    finishAndRearmSpeechInput();
-   speechInputStatus.textContent = 'Không thể bật micro trực tiếp. Hãy chạm vào ô nhập rồi dùng micro trên bàn phím.';
+   speechInputStatus.textContent = 'Không bật được micro. Hãy kiểm tra quyền micro trong cài đặt trình duyệt rồi thử lại.';
    console.error('Không thể bắt đầu nhận dạng giọng nói:', error);
-   textInput.focus();
  }
 }
 
@@ -1861,14 +1852,6 @@ speechInputBtn.addEventListener('click', () => {
  startSpeechInputSession(speechRecognitionResult);
 });
 
-keyboardDictationBtn.addEventListener('click', () => {
- cancelSpeechInput();
- keyboardDictationBtn.hidden = true;
- speechInputStatus.textContent = 'Ô nhập đã sẵn sàng. Chạm biểu tượng micro trên bàn phím để đọc chính tả.';
- textInput.focus();
- textInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
-});
-
 function cancelSpeechInput() {
   const recognition = speechRecognition;
  clearSpeechInputTimers();
@@ -1877,7 +1860,6 @@ function cancelSpeechInput() {
   speechRecognitionError = null;
  speechRecognitionHadResult = false;
  speechRecognitionSpeechDetected = false;
- keyboardDictationBtn.hidden = true;
   setListeningState(false);
   speechInputStatus.textContent = '';
  if (recognition) {

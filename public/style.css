@@ -822,10 +822,6 @@ body.dark-mode .clear-history-button {
   display: none;
 }
 
-#keyboardDictationBtn[hidden] {
-  display: none;
-}
-
 .sms-demo-button {
   border: 2px solid #164a70;
   background: #e8f4fa;

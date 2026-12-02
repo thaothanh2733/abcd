@@ -275,8 +275,8 @@ console.log('================================================================\n'
     app.includes("speechInputBtn.textContent = listening") &&
     app.includes("'🎙️ BẤM ĐỂ NÓI'") &&
     app.includes('speechRecognitionError') &&
-    html.includes('id="keyboardDictationBtn"') &&
-    app.includes('keyboardDictationBtn.addEventListener') &&
+    !html.includes('id="keyboardDictationBtn"') &&
+    !app.includes('keyboardDictationBtn') &&
     app.includes('Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.') &&
     app.includes("handleAnalyze({ voiceDemo: true, smsVoiceFlowToken: flowToken })") &&
     app.includes('function classifySmsVoiceCommand') &&
@@ -422,20 +422,22 @@ console.log('================================================================\n'
   app.includes('speechRecognitionEngine || createSpeechRecognition()') &&
   app.includes('function delaySpeechInputRearm()') &&
   app.includes('SPEECH_INPUT_REARM_DELAY = 5000') &&
-  app.includes('keyboardDictationBtn.addEventListener') &&
     app.includes('let speechRecognitionStopTimer = null') &&
     app.includes('let speechRecognitionSilenceTimer = null') &&
     app.includes('speechRecognitionStopTimer = window.setTimeout') &&
     app.includes('scheduleSpeechInputSilenceTimer(recognition)') &&
     app.includes('function stopSpeechInputSession(recognition)') &&
     app.includes('recognition.onspeechstart = () =>') &&
-    app.includes('Safari phát hiện giọng nói nhưng không tạo được chữ.') &&
+    app.includes('Đã nghe thấy giọng nói nhưng chưa nhận ra chữ.') &&
     app.includes('function forceFinishSpeechInput(recognition)') &&
     !app.includes('speechRecognitionRestartTimer') &&
     app.includes('function cancelFollowupSpeechInput()') &&
-    html.includes('id="keyboardDictationBtn"') &&
-    html.includes('src="app.js?v=repeatable-mobile-mic-7"') &&
-    css.includes('#keyboardDictationBtn[hidden]');
+    !html.includes('id="keyboardDictationBtn"') &&
+    !app.includes('keyboardDictationBtn') &&
+    !app.includes('micro trên bàn phím') &&
+    !app.includes('iPhone') &&
+    html.includes('src="app.js?v=repeatable-mobile-mic-9"') &&
+    !css.includes('#keyboardDictationBtn[hidden]');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
     !app.includes('QUICK_TEST_MESSAGES') &&

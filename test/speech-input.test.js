@@ -41,7 +41,6 @@ class MockSpeechRecognition {
 const timers = new Map();
 let nextTimerId = 0;
 const buttonListeners = {};
-const keyboardButtonListeners = {};
 const buttonClasses = new Set();
 const speechInputBtn = {
   disabled: false,
@@ -63,10 +62,6 @@ const textInput = {
   scrollIntoView() {}
 };
 const speechInputStatus = { textContent: '' };
-const keyboardDictationBtn = {
-  hidden: true,
-  addEventListener(name, listener) { keyboardButtonListeners[name] = listener; }
-};
 const context = {
   window: {
     SpeechRecognition: MockSpeechRecognition,
@@ -79,7 +74,6 @@ const context = {
   },
   speechInputBtn,
   speechInputStatus,
-  keyboardDictationBtn,
   textInput,
   speechRecognition: null,
   speechRecognitionEngine: null,
@@ -126,15 +120,15 @@ assert.equal(recognitions[0].abortCalled, undefined, 'Silence should not abort a
 recognitions[0].emitEnd();
 assert.equal(isListening(), false, 'The mic should return to idle after silence');
 assert.match(speechInputStatus.textContent, /Đã ghi lại nội dung/);
-assert.equal(speechInputBtn.disabled, true, 'The mic should wait for Safari to release the audio session');
-assert.equal([...timers.values()][0].delay, 5000, 'Safari should get five seconds to release the audio session');
+assert.equal(speechInputBtn.disabled, true, 'The mic should wait for the browser to release the audio session');
+assert.equal([...timers.values()][0].delay, 5000, 'The browser should get five seconds to release the audio session');
 clickMic();
 assert.equal(recognitions.length, 1, 'A tap during cleanup must not start another session');
 runNextTimer();
 assert.equal(speechInputBtn.disabled, false);
 
 clickMic();
-assert.equal(recognitions.length, 1, 'A second tap should reuse Safari’s ended recognition engine');
+assert.equal(recognitions.length, 1, 'A second tap should reuse the ended recognition engine');
 recognitions[0].emitResult('tiếp tục');
 assert.equal(textInput.value, 'Ngày xưa xưa tiếp tục', 'The next phrase should append to the first');
 recognitions[0].emitEnd();
@@ -158,20 +152,15 @@ assert.equal(recognitions[1].stopCalled, true, 'No speech should also end gracef
 runNextTimer();
 assert.equal(recognitions[1].abortCalled, true, 'An idle mic should release when no speech is detected');
 assert.equal(isListening(), false);
-assert.match(speechInputStatus.textContent, /không nhận được giọng nói/);
-assert.equal(keyboardDictationBtn.hidden, false, 'A fallback should be offered when Safari returns no speech');
+assert.match(speechInputStatus.textContent, /Chưa nghe rõ giọng nói/);
+assert.match(speechInputStatus.textContent, /chạm nút micro để thử lại/);
 runNextTimer();
 
 clickMic();
 assert.equal(recognitions.length, 3, 'The mic should remain reusable after an empty attempt');
 recognitions[2].emitSpeechStart();
 recognitions[2].emitEnd();
-assert.match(speechInputStatus.textContent, /Safari phát hiện giọng nói nhưng không tạo được chữ/);
-assert.equal(keyboardDictationBtn.hidden, false);
-keyboardButtonListeners.click();
-assert.equal(textInput.focusCount, 1, 'The fallback should focus the input for iPhone keyboard dictation');
-assert.equal(keyboardDictationBtn.hidden, true);
-assert.match(speechInputStatus.textContent, /Chạm biểu tượng micro trên bàn phím/);
+assert.match(speechInputStatus.textContent, /Đã nghe thấy giọng nói nhưng chưa nhận ra chữ/);
 runNextTimer();
 
 console.log('ĐẠT: Micro phân biệt được mở micro, phát hiện giọng nói và nhận dạng thành chữ.');
