@@ -72,7 +72,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Tải trang web chính thức của Lá Chắn Người Thân
-        webView.loadUrl("https://thanhthaohihihihi.vercel.app/");
+        webView.loadUrl("https://lachannguoithan-vn.vercel.app/");
 
         // Kiểm tra xem đã bật quyền lắng nghe thông báo chưa
         checkNotificationPermission();
