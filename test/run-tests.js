@@ -436,7 +436,7 @@ console.log('================================================================\n'
     !app.includes('keyboardDictationBtn') &&
     !app.includes('micro trên bàn phím') &&
     !app.includes('iPhone') &&
-    html.includes('src="app.js?v=analysis-quality-1"') &&
+    html.includes('src="app.js?v=android-native-speech-1"') &&
     !css.includes('#keyboardDictationBtn[hidden]');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&

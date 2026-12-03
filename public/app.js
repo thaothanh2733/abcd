@@ -1554,7 +1554,7 @@ function toggleFollowupSpeechInput() {
     recognitionError = event.error;
     if (event.error === 'aborted') return;
     followupStatus.textContent = event.error === 'not-allowed' || event.error === 'service-not-allowed'
-      ? 'Vui lòng cho phép sử dụng micro trong cài đặt trình duyệt.'
+      ? getMicrophonePermissionHelp()
       : event.error === 'no-speech'
         ? 'Chưa nghe thấy giọng nói. Hãy thử bấm NÓI lại hoặc nhập câu hỏi.'
         : 'Không sử dụng được micro lúc này. Bạn có thể nhập câu hỏi.';
@@ -1568,7 +1568,7 @@ function toggleFollowupSpeechInput() {
       followupStatus.textContent = 'Đã ghi lại câu hỏi. Đang gửi Trợ lý Lá Chắn...';
       submitFollowupQuestion();
     } else if (recognitionError === 'not-allowed' || recognitionError === 'service-not-allowed') {
-      followupStatus.textContent = 'Vui lòng cho phép sử dụng micro trong cài đặt trình duyệt.';
+      followupStatus.textContent = getMicrophonePermissionHelp();
     } else if (recognitionError === 'network') {
       followupStatus.textContent = 'Mạng nhận dạng giọng nói bị gián đoạn. Hãy thử lại hoặc nhập câu hỏi.';
     } else if (recognitionError === 'no-speech' || !heardQuestion) {
@@ -1588,7 +1588,66 @@ function toggleFollowupSpeechInput() {
   }
 }
 
+let nextAndroidSpeechRecognitionId = 0;
+const androidSpeechRecognitionInstances = new Map();
+
+window.onLaChanAndroidSpeechEvent = (requestId, eventName, value = '') => {
+  const recognition = androidSpeechRecognitionInstances.get(String(requestId));
+  if (!recognition) return;
+
+  if (eventName === 'start') {
+    recognition.onstart?.();
+    recognition.onaudiostart?.();
+  } else if (eventName === 'speechstart') {
+    recognition.onspeechstart?.();
+  } else if (eventName === 'speechend') {
+    recognition.onspeechend?.();
+  } else if (eventName === 'partial' || eventName === 'result') {
+    if (eventName !== 'partial' || recognition.interimResults) {
+      const result = [{ transcript: value }];
+      result.isFinal = eventName === 'result';
+      recognition.onresult?.({ results: [result], resultIndex: 0 });
+    }
+  } else if (eventName === 'error') {
+    recognition.onerror?.({ error: value });
+  } else if (eventName === 'end') {
+    androidSpeechRecognitionInstances.delete(String(requestId));
+    recognition.onend?.();
+  }
+};
+
+class AndroidSpeechRecognition {
+  constructor(bridge) {
+    this.bridge = bridge;
+    this.id = String(++nextAndroidSpeechRecognitionId);
+    this.lang = 'vi-VN';
+    this.continuous = false;
+    this.interimResults = false;
+    this.maxAlternatives = 1;
+  }
+
+  start() {
+    androidSpeechRecognitionInstances.set(this.id, this);
+    this.bridge.startRecognition(this.id, this.lang, this.interimResults);
+  }
+
+  stop() {
+    this.bridge.stopRecognition(this.id);
+  }
+
+  abort() {
+    androidSpeechRecognitionInstances.delete(this.id);
+    this.bridge.abortRecognition(this.id);
+  }
+}
+
 function createSpeechRecognition() {
+  const androidBridge = window.LaChanSpeech;
+  if (androidBridge &&
+      typeof androidBridge.startRecognition === 'function') {
+    return new AndroidSpeechRecognition(androidBridge);
+  }
+
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) return null;
 
@@ -1597,6 +1656,13 @@ function createSpeechRecognition() {
   recognition.continuous = true;
   recognition.interimResults = true;
   return recognition;
+}
+
+function getMicrophonePermissionHelp() {
+  if (/LaChanAndroidApp\/1\.0/.test(navigator.userAgent)) {
+    return 'Hãy cấp quyền micro cho ứng dụng Lá Chắn trong cài đặt Android rồi thử lại.';
+  }
+  return 'Hãy cho phép quyền micro trong cài đặt trình duyệt rồi thử lại.';
 }
 
 function cancelFollowupSpeechInput() {
@@ -1630,9 +1696,11 @@ function finishSpeechInput() {
    updateCharCount();
    speechInputStatus.textContent = 'Đã ghi lại nội dung. Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.';
  } else if (speechRecognitionError === 'not-allowed') {
-   speechInputStatus.textContent = 'Chưa được cấp quyền dùng micro. Hãy cho phép quyền micro trong cài đặt trình duyệt rồi thử lại.';
+   speechInputStatus.textContent = 'Chưa được cấp quyền dùng micro. ' + getMicrophonePermissionHelp();
  } else if (speechRecognitionError === 'service-not-allowed') {
-   speechInputStatus.textContent = 'Trình duyệt chưa thể nhận dạng giọng nói. Bạn có thể dán tin nhắn vào ô nhập.';
+   speechInputStatus.textContent = 'Thiết bị chưa thể nhận dạng giọng nói. Bạn có thể dán tin nhắn vào ô nhập.';
+ } else if (speechRecognitionError === 'audio-capture') {
+   speechInputStatus.textContent = 'Không thu được âm thanh từ micro. Hãy kiểm tra micro rồi thử lại.';
  } else if (speechRecognitionError === 'network') {
    speechInputStatus.textContent = 'Không kết nối được để nhận dạng giọng nói. Hãy kiểm tra mạng rồi thử lại, hoặc dán tin nhắn.';
  } else if (speechRecognitionError === 'no-speech') {
@@ -1773,9 +1841,11 @@ function startSpeechInputSession(previousText = '') {
      ? 'no-match'
      : event.error;
    if (event.error === 'not-allowed') {
-     speechInputStatus.textContent = 'Micro chưa được cấp quyền. Hãy cho phép dùng micro trong cài đặt trình duyệt.';
+     speechInputStatus.textContent = 'Micro chưa được cấp quyền. ' + getMicrophonePermissionHelp();
+   } else if (event.error === 'audio-capture') {
+     speechInputStatus.textContent = 'Không thu được âm thanh từ micro. Hãy kiểm tra micro rồi thử lại.';
    } else if (event.error === 'service-not-allowed') {
-     speechInputStatus.textContent = 'Trình duyệt chưa thể nhận dạng giọng nói. Bạn có thể dán tin nhắn vào ô nhập.';
+     speechInputStatus.textContent = 'Thiết bị chưa thể nhận dạng giọng nói. Bạn có thể dán tin nhắn vào ô nhập.';
    } else if (event.error === 'network') {
      speechInputStatus.textContent = 'Không kết nối được để nhận dạng giọng nói. Hãy kiểm tra mạng rồi thử lại, hoặc dán tin nhắn.';
    } else if (event.error !== 'aborted') {
@@ -1811,7 +1881,7 @@ function startSpeechInputSession(previousText = '') {
    clearSpeechInputTimers();
    speechRecognitionError = 'start-failed';
    finishAndRearmSpeechInput();
-   speechInputStatus.textContent = 'Không bật được micro. Hãy kiểm tra quyền micro trong cài đặt trình duyệt rồi thử lại.';
+   speechInputStatus.textContent = 'Không bật được micro. ' + getMicrophonePermissionHelp();
    console.error('Không thể bắt đầu nhận dạng giọng nói:', error);
  }
 }
@@ -1993,6 +2063,8 @@ function startSmsVoiceRecognition(stage, flowToken = smsVoiceFlowToken) {
       handleSmsVoiceCommand(command, stage, flowToken);
     } else if (error === 'not-allowed' || error === 'service-not-allowed') {
       setSmsVoiceStatus('Micro chưa được cấp quyền. Hãy chọn một nút trên màn hình.');
+    } else if (error === 'audio-capture') {
+      setSmsVoiceStatus('Không thu được âm thanh từ micro. Hãy chọn một nút trên màn hình.');
     } else if (error === 'aborted') {
       setSmsVoiceStatus('Hãy nói CÓ hoặc KHÔNG, hoặc chọn một nút.');
     } else {

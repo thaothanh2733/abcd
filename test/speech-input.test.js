@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const app = fs.readFileSync(require.resolve('../public/app.js'), 'utf8');
-const sourceStart = app.indexOf('function createSpeechRecognition()');
+const sourceStart = app.indexOf('let nextAndroidSpeechRecognitionId = 0;');
 const sourceEnd = app.indexOf('\nconst SMS_DEMO_QUESTION', sourceStart);
 assert(sourceStart >= 0 && sourceEnd > sourceStart, 'Speech input handlers should be present');
 
@@ -163,4 +163,26 @@ recognitions[4].emitEnd();
 assert.match(speechInputStatus.textContent, /Đã nghe thấy giọng nói nhưng chưa nhận ra chữ/);
 runNextTimer();
 
-console.log('ĐẠT: Micro phân biệt được mở micro, phát hiện giọng nói và nhận dạng thành chữ.');
+const nativeBridgeCalls = [];
+context.window.LaChanSpeech = {
+  startRecognition(...args) { nativeBridgeCalls.push(['start', ...args]); },
+  stopRecognition(...args) { nativeBridgeCalls.push(['stop', ...args]); },
+  abortRecognition(...args) { nativeBridgeCalls.push(['abort', ...args]); }
+};
+const nativeRecognition = context.createSpeechRecognition();
+assert.equal(nativeRecognition.constructor.name, 'AndroidSpeechRecognition');
+assert.equal(nativeRecognition.lang, 'vi-VN');
+let nativeTranscript = '';
+let nativeEnded = false;
+nativeRecognition.onresult = (event) => {
+  nativeTranscript = event.results[0][0].transcript;
+};
+nativeRecognition.onend = () => { nativeEnded = true; };
+nativeRecognition.start();
+assert.deepEqual(nativeBridgeCalls[0], ['start', nativeRecognition.id, 'vi-VN', false]);
+context.window.onLaChanAndroidSpeechEvent(nativeRecognition.id, 'result', 'xin chào');
+context.window.onLaChanAndroidSpeechEvent(nativeRecognition.id, 'end');
+assert.equal(nativeTranscript, 'xin chào', 'Native Android transcripts should reach the web input handlers');
+assert.equal(nativeEnded, true, 'Native Android completion should finish the recognition session');
+
+console.log('ĐẠT: Micro web, Android bridge và các phiên nghe lặp lại đã được kiểm tra.');
