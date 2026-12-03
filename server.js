@@ -181,6 +181,12 @@ app.post('/api/analyze', async (req, res) => {
       try {
         // Thử phân tích bằng Gemini AI
         result = await analyzeWithGemini(trimmedText, activeApiKey);
+        if (result.quality_fallback) {
+          fallbackInfo = {
+            triggered: true,
+            message: 'Hệ thống chưa tìm thấy căn cứ rõ ràng cho cảnh báo AI nên đã đối chiếu lại bằng bộ quy tắc nội bộ để tránh báo động nhầm.'
+          };
+        }
       } catch (aiErr) {
         // Nếu AI gặp sự cố (mạng, quota, invalid key), chuyển sang Rule Engine minh bạch
         console.warn('Gemini AI failed, smoothly falling back to rule engine:', aiErr.message);

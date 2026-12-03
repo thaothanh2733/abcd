@@ -173,10 +173,25 @@ function clientMaskData(text) {
 
 function clientAnalyzeOffline(text) {
   const lower = text.toLowerCase();
-  const hasOtp = /(mã\s*otp|ma\s*otp|mã\s*xác\s*thực|smart\s*otp|soft\s*otp|cung\s*cấp\s*mã|gửi\s*mã|otp)/i.test(lower);
-  const hasMoney = /(chuyển\s*khoản|chuyển\s*tiền|nộp\s*tiền|nộp\s*phí|đặt\s*cọc|mượn\s*tiền|vay\s*gấp|mượn\s*gấp|bắn\s*tiền)/i.test(lower);
-  const hasLink = /(bit\.ly|tinyurl|gg\.gg|\.xyz|\.top|\.vip|\.club|cutt\.ly|shorturl)/i.test(lower) || /https?:\/\//i.test(lower);
-  const hasUrgency = /(trong\s*24h|khẩn\s*cấp|ngay\s*lập\s*tức|sẽ\s*bị\s*khóa|lệnh\s*bắt|truy\s*nã|công\s*an)/i.test(lower);
+  const normalized = lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  const hasOtpRequest =
+    /(?:cung cap|gui|nhap|doc|chia se|xac nhan).{0,35}(?:otp|ma xac thuc)|(?:otp|ma xac thuc).{0,35}(?:cung cap|gui|nhap|doc|chia se|xac nhan)/.test(normalized) &&
+    !/(?:khong|dung bao gio).{0,35}(?:cung cap|gui|nhap|doc|chia se).{0,20}(?:otp|ma xac thuc)/.test(normalized);
+  const moneyRequest =
+    /(?:vui long|hay|yeu cau|de nghi|nho|giup|can|dang can).{0,25}(?:chuyen(?: khoan| tien)?|nop(?: tien| phi)?|dong phi|dat coc|nap(?: tien| von)?|gui tien|ban tien)/.test(normalized) ||
+    /(?:chuyen(?: khoan| tien)?|nop(?: tien| phi)?|nap(?: tien| von)?|gui tien|ban tien).{0,60}(?:giup|gap|ngay|vao tai khoan|cho tai khoan)/.test(normalized) ||
+    /(?:cho (?:minh|em|con|chau) muon|muon tien|vay gap|can tien.{0,20}gap|ket tien.{0,20}gap|dat coc|nop.{0,20}(?:le phi|phi|thue)|nap.{0,35}(?:nhiem vu|vip|don hang))/.test(normalized);
+  const moneyWarning = /(?:khong|dung bao gio).{0,35}(?:chuyen|nop|dong|nap|gui|ban).{0,20}(?:tien|phi|coc|khoan|von)/.test(normalized);
+  const hasMoney = moneyRequest && !moneyWarning;
+  const hasLink = /(bit\.ly|tinyurl|gg\.gg|\.xyz|\.top|\.vip|\.club|cutt\.ly|shorturl)/i.test(lower) ||
+    /https?:\/\/[^\s]+(?:\.xyz|\.top|\.vip|\.club|\.online|\.site|\.tk|\.ga|\.ml|\.cf|\.gq|\.app|\.cc|\.live)/i.test(lower);
+  const hasUrgency = /(trong\s*24h|se\s*bi\s*khoa|tam\s*khoa|lenh\s*bat|truy\s*na|khoi\s*to)/i.test(normalized) ||
+    (/(khan\s*cap|ngay\s*lap\s*tuc)/i.test(normalized) && (hasOtpRequest || hasMoney || hasLink));
+  const hasBankMention = /\b(?:ngan hang|vietcombank|vcb|techcombank|bidv|mbbank|agribank)\b/i.test(normalized);
+  const hasAuthorityMention = /\b(?:cong an|vien kiem sat|toa an|csgt)\b/i.test(normalized);
+  const hasPrizeClaim = /\b(?:trung thuong|trung giai|giai thuong|nhan thuong|xe sh|iphone)\b/i.test(normalized);
+  const hasRelativeIdentity = /\b(?:me oi|bo oi|ba oi|con day|chau day)\b/i.test(normalized);
+  const hasJobContext = /\b(?:viec lam|tuyen dung|ctv|cong tac vien|danh gia san pham|dau tu|gop von|forex)\b/i.test(normalized);
 
   let scenario = 'Chưa xác định được kịch bản';
   let alert_level = 'CHƯA THẤY DẤU HIỆU RÕ';
@@ -185,26 +200,27 @@ function clientAnalyzeOffline(text) {
   const actions = [];
 
   // Phân loại kịch bản
-  if (/(ngân\s*hàng|vietcombank|vcb|techcombank|bidv|mbbank|tài\s*khoản\s*bị\s*khóa)/i.test(lower)) {
+  if (hasBankMention && (hasOtpRequest || hasLink || (hasUrgency && /tai khoan.{0,35}(?:bi khoa|tam khoa)/i.test(normalized)))) {
     scenario = 'Giả danh ngân hàng';
-  } else if (/(công\s*an|viện\s*kiểm\s*sát|tòa\s*án|lệnh\s*bắt|rửa\s*tiền|truy\s*nã)/i.test(lower)) {
+  } else if (hasAuthorityMention && hasUrgency && (hasMoney || hasLink)) {
     scenario = 'Giả danh công an / cơ quan chức năng';
-  } else if (/(trúng\s*thưởng|xe\s*sh|tri\s*ân|chúc\s*mừng|quà\s*tặng|100\s*triệu)/i.test(lower)) {
+  } else if (hasPrizeClaim) {
     scenario = 'Trúng thưởng / nhận quà';
-  } else if (/(mẹ\s*ơi|bố\s*ơi|con\s*đây|cháu\s*đây|mượn\s*tiền|vay\s*gấp|cấp\s*cứu)/i.test(lower)) {
+  } else if (hasRelativeIdentity && hasMoney) {
     scenario = 'Người quen mượn tiền';
-  } else if (/(việc\s*làm|hoa\s*hồng|giật\s*đơn|nhiệm\s*vụ|shopee|telegram|đầu\s*tư)/i.test(lower)) {
+  } else if (hasJobContext && (hasMoney || /hoa hong|loi nhuan cao|\d+\s*%/i.test(normalized))) {
     scenario = 'Việc làm hoặc đầu tư online';
   }
 
   // Thu thập dấu hiệu
-  if (hasOtp) signs.push('Yêu cầu cung cấp mã xác thực bảo mật OTP (Dấu hiệu nguy hiểm nhất).');
+  if (hasOtpRequest) signs.push('Yêu cầu cung cấp mã xác thực bảo mật OTP (Dấu hiệu nguy hiểm nhất).');
   if (hasLink) signs.push('Chứa đường dẫn trang web lạ hoặc liên kết rút gọn.');
   if (hasMoney) signs.push('Yêu cầu chuyển tiền, nộp lệ phí hoặc chuyển vào tài khoản cá nhân.');
   if (hasUrgency) signs.push('Tạo áp lực thời gian gấp rút hoặc đe dọa xử lý để làm nạn nhân hoảng sợ.');
+  if (hasPrizeClaim) signs.push('Thông báo trúng thưởng cần được xác minh qua kênh chính thức.');
 
   // Xác định mức cảnh báo & luật cứng
-  if (hasOtp || (scenario !== 'Chưa xác định được kịch bản' && (hasMoney || hasLink || hasUrgency))) {
+  if (hasOtpRequest || (scenario !== 'Chưa xác định được kịch bản' && (hasMoney || hasLink || hasUrgency))) {
     alert_level = 'NGUY HIỂM CAO';
   } else if (hasMoney || hasLink || signs.length >= 1) {
     alert_level = 'CÓ DẤU HIỆU ĐÁNG NGỜ';

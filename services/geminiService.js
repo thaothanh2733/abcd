@@ -3,13 +3,20 @@
  * Dự án: LÁ CHẮN NGƯỜI THÂN - AI giúp nhận diện tin nhắn lừa đảo cho người cao tuổi
  */
 
-const { applyGuardrails, maskSensitiveData } = require('./guardrails');
+const {
+  applyGuardrails,
+  maskSensitiveData,
+  analyzeWithRuleEngine,
+  SCENARIOS,
+  ALERT_LEVELS
+} = require('./guardrails');
 const { buildOfflineFollowUpAnswer } = require('../public/followUpUtils');
 
 const GEMINI_SYSTEM_PROMPT = `Bạn là chuyên gia an toàn thông tin hỗ trợ người dùng Việt Nam nhận diện tin nhắn lừa đảo trong dự án "LÁ CHẮN NGƯỜI THÂN".
 
 Nhiệm vụ của bạn: Phân tích nội dung tin nhắn được cung cấp và đưa ra đánh giá chính xác, an toàn, dễ hiểu.
 Khi giải thích hoặc hướng dẫn, luôn xưng hô với người dùng là "bạn". Không dùng "bác", "cô", "chú", "ông/bà" hoặc các cách xưng hô tương tự.
+Chỉ kết luận đáng ngờ khi nội dung có dấu hiệu cụ thể. Không suy diễn lừa đảo chỉ vì tin nhắn nhắc đến ngân hàng, công an, tiền, quà tặng, ứng dụng hoặc tên nền tảng; các lời chúc sinh nhật, thông báo bảo trì/cập nhật ứng dụng và việc kể về giao dịch của chính người gửi thường không phải dấu hiệu lừa đảo. Không tự bịa tổ chức, liên kết, lời đe dọa hoặc yêu cầu mà tin nhắn không nêu.
 
 BẮT BUỘC tuân theo các quy định nghiêm ngặt sau:
 
@@ -152,8 +159,19 @@ async function analyzeWithGemini(rawText, apiKeyOverride = null) {
     }
   }
 
-  // 3. BẮT BUỘC: Đi qua Lớp luật cứng độc lập (Guardrails) bảo vệ
+  // Cross-check AI warnings against locally detectable evidence to prevent unsupported alarms.
   const safeResult = applyGuardrails(parsedJson, rawText);
+  const ruleResult = applyGuardrails(analyzeWithRuleEngine(rawText), rawText);
+  if (
+    ruleResult.alert_level === ALERT_LEVELS.UNCLEAR &&
+    (safeResult.alert_level !== ALERT_LEVELS.UNCLEAR || safeResult.scenario !== SCENARIOS.UNKNOWN)
+  ) {
+    ruleResult.analyzed_by = 'rule_engine_guardrail';
+    ruleResult.model_used = modelName;
+    ruleResult.quality_fallback = true;
+    return ruleResult;
+  }
+
   safeResult.analyzed_by = 'gemini_ai';
   safeResult.model_used = modelName;
 

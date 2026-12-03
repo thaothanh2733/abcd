@@ -53,22 +53,34 @@ function maskSensitiveData(text) {
   return masked;
 }
 
+function normalizeRuleText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+}
+
 /**
  * Kiểm tra các dấu hiệu kích hoạt luật cứng (Hard Rule Triggers)
  * Hỗ trợ cả tiếng Việt có dấu và KHÔNG DẤU (SMS thông dụng)
  */
 function inspectHardRuleTriggers(text) {
   const lower = text.toLowerCase();
+  const normalized = normalizeRuleText(text);
 
-  // Kiểm tra OTP
-  const hasOtpRequest =
-    /(mã\s*otp|ma\s*otp|mã\s*xác\s*thực|ma\s*xac\s*thuc|smart\s*otp|soft\s*otp|cung\s*cấp\s*mã|cung\s*cap\s*ma|gửi\s*mã|gui\s*ma|nhập\s*mã|nhap\s*ma|chia\s*sẻ\s*mã|chia\s*se\s*ma)/i.test(lower) ||
-    /\botp\b/i.test(lower);
+  const otpRequest = /(?:cung cap|gui|nhap|doc|chia se|xac nhan).{0,35}(?:otp|ma xac thuc)|(?:otp|ma xac thuc).{0,35}(?:cung cap|gui|nhap|doc|chia se|xac nhan)/.test(normalized);
+  const otpWarning = /(?:khong|dung bao gio|never|do not|don't).{0,35}(?:cung cap|gui|nhap|doc|chia se).{0,20}(?:otp|ma xac thuc)|(?:khong|dung bao gio|never|do not|don't).{0,20}(?:otp|ma xac thuc).{0,35}(?:cung cap|gui|nhap|doc|chia se)/.test(normalized);
+  const hasOtpRequest = otpRequest && !otpWarning;
 
-  // Kiểm tra yêu cầu chuyển tiền / nộp phí / nạp tiền làm nhiệm vụ
-  const hasMoneyTransfer =
-    /(chuyển\s*khoản|chuyen\s*khoan|chuyển\s*tiền|chuyen\s*tien|nộp\s*tiền|nop\s*tien|nộp\s*phí|nop\s*phi|đặt\s*cọc|dat\s*coc|chuyển\s*vào|chuyen\s*vao|bắn\s*tiền|ban\s*tien|mượn\s*tiền|muon\s*tien|vay\s*tiền|vay\s*tien|vay\s*gấp|vay\s*gap|mượn\s*gấp|muon\s*gap|kẹt\s*tiền|ket\s*tien|nạp\s*tiền|nap\s*tien|nạp\s*vốn|nap\s*von|nạp\s*[0-9]+[kK]?|nap\s*[0-9]+[kK]?)/i.test(lower) ||
-    /(nộp|nop|đóng|dong|chuyển|chuyen).*(phí|phi|tiền|tien|lệ\s*phí|le\s*phi|cọc|coc)/i.test(lower);
+  const moneyRequest =
+    /(?:vui long|hay|yeu cau|de nghi|nho|giup|can|dang can).{0,25}(?:chuyen(?: khoan| tien)?|nop(?: tien| phi)?|dong phi|dat coc|nap(?: tien| von)?|gui tien|ban tien)/.test(normalized) ||
+    /(?:chuyen(?: khoan| tien)?|nop(?: tien| phi)?|nap(?: tien| von)?|gui tien|ban tien).{0,60}(?:giup|gap|ngay|vao tai khoan|cho tai khoan)/.test(normalized) ||
+    /(?:cho (?:minh|em|con|chau) muon|muon tien|vay gap|can tien.{0,20}gap|ket tien.{0,20}gap)/.test(normalized);
+  const upfrontPayment =
+    /(?:nop|dong).{0,20}(?:le phi|phi|thue)|dat coc|nap(?: tien)?\s*[0-9]*\s*[km]?\s*.{0,35}(?:nhiem vu|vip|don hang|cong viec)|chuyen.{0,20}(?:le phi|phi nhan|tien truoc)/.test(normalized);
+  const moneyWarning = /(?:khong|dung|never|do not|don't).{0,35}(?:chuyen|nop|dong|nap|gui|ban).{0,20}(?:tien|phi|coc|khoan|von)/.test(normalized);
+  const hasMoneyTransfer = (moneyRequest || upfrontPayment) && !moneyWarning;
 
   // Kiểm tra liên kết rút gọn hoặc liên kết lạ (kết hợp scanner)
   const linkReport = scanLinks(text);
@@ -80,8 +92,10 @@ function inspectHardRuleTriggers(text) {
     /https?:\/\/[^\s]*(vietcombank|techcombank|bidv|mbbank|agribank|vcb|acb)[^\s]*\.(?!com\.vn|vn)[a-z0-9.-]+/i.test(lower);
 
   // Kiểm tra thúc ép thời gian / đe dọa
-  const hasUrgencyOrThreat =
-    /(trong\s*(?:vòng\s*)?(?:24|12|48)\s*(?:giờ|tiếng|h)|ngay\s*lập\s*tức|ngay\s*lap\s*tuc|khẩn\s*cấp|khan\s*cap|sẽ\s*bị\s*khóa|se\s*bi\s*khoa|tạm\s*khóa|tam\s*khoa|sẽ\s*bị\s*hủy|se\s*bi\s*huy|lệnh\s*bắt|lenh\s*bat|truy\s*nã|truy\s*na|khởi\s*tố|khoi\s*to|tạm\s*giam|tam\s*giam|công\s*an\s*triệu\s*tập|cong\s*an\s*trieu\s*tap)/i.test(lower);
+  const hasThreat =
+    /(trong\s*(?:vòng\s*)?(?:24|12|48)\s*(?:giờ|tiếng|h)|se\s*bi\s*khoa|tam\s*khoa|se\s*bi\s*huy|lenh\s*bat|truy\s*na|khoi\s*to|tam\s*giam|cong\s*an\s*trieu\s*tap)/.test(normalized);
+  const hasUrgencyWords = /(ngay\s*lap\s*tuc|khan\s*cap|chuyen\s*gap|nop\s*gap|trong\s*10\s*phut)/.test(normalized);
+  const hasUrgencyOrThreat = hasThreat || (hasUrgencyWords && (hasMoneyTransfer || hasOtpRequest || hasShortOrSuspiciousLink));
 
   return {
     hasOtpRequest,
@@ -98,7 +112,6 @@ function inspectHardRuleTriggers(text) {
  */
 function analyzeWithRuleEngine(rawText) {
   const text = rawText || '';
-  const lower = text.toLowerCase();
   const triggers = inspectHardRuleTriggers(text);
 
   let scenario = SCENARIOS.UNKNOWN;
@@ -107,37 +120,37 @@ function analyzeWithRuleEngine(rawText) {
   let explanation = '';
   const recommended_actions = [];
 
-  // Điểm số phân loại cho từng kịch bản
+  const normalized = normalizeRuleText(text);
   let bankScore = 0;
   let authorityScore = 0;
   let prizeScore = 0;
   let relativeScore = 0;
   let jobScore = 0;
 
-  // 1. Phân tích kịch bản Ngân hàng (hỗ trợ có dấu và không dấu)
-  if (/(ngân\s*hàng|ngan\s*hang|vietcombank|vcb|techcombank|bidv|mbbank|agribank|acb|vpbank|tpbank|sacombank|hdbank|shb|msb|vib|ocb|scb|pvcombank|vietinbank)/i.test(lower)) bankScore += 3;
-  if (/(tài\s*khoản|tai\s*khoan|thẻ|the).*(bị|sẽ\s*bị|bi|se\s*bi)?\s*(khóa|tạm\s*khóa|đình\s*chỉ|hủy|khoa|tam\s*khoa)/i.test(lower) ||
-      /(biến\s*động\s*số\s*dư|bien\s*dong\s*so\s*du|đăng\s*nhập\s*bất\s*thường|dang\s*nhap\s*bat\s*thuong|xác\s*thực\s*sinh\s*trắc\s*học|nâng\s*cấp\s*hệ\s*thống)/i.test(lower)) bankScore += 3;
-  if (/e-?banking|i-?banking|digibank|smartbanking/i.test(lower)) bankScore += 2;
+  const bankMention = /\b(?:ngan hang|vietcombank|vcb|techcombank|bidv|mbbank|agribank|acb|vpbank|tpbank|sacombank|hdbank|shb|msb|vib|ocb|scb|pvcombank|vietinbank|digibank)\b/.test(normalized);
+  const accountLock = /\b(?:tai khoan|the)\b.{0,35}\b(?:bi khoa|tam khoa|dinh chi|huy)\b/.test(normalized);
+  if (bankMention && (triggers.hasOtpRequest || triggers.hasShortOrSuspiciousLink || (accountLock && triggers.hasUrgencyOrThreat))) {
+    bankScore = 5;
+  }
 
-  // 2. Phân tích kịch bản Công an / Cơ quan chức năng
-  if (/(công\s*an|cong\s*an|viện\s*kiểm\s*sát|vien\s*kiem\s*sat|tòa\s*án|toa\s*an|bộ\s*công\s*an|bo\s*cong\s*an|cục\s*an\s*ninh|cuc\s*an\s*ninh|cảnh\s*sát\s*giao\s*thông|csgt)/i.test(lower)) authorityScore += 4;
-  if (/(lệnh\s*bắt|lenh\s*bat|truy\s*nã|truy\s*na|khởi\s*tố|khoi\s*to|rửa\s*tiền|rua\s*tien|buôn\s*ma\s*túy|buon\s*ma\s*tuy|vi\s*phạm\s*pháp\s*luật|vi\s*pham\s*phap\s*luat|vụ\s*án|vu\s*an)/i.test(lower)) authorityScore += 4;
-  if (/(điều\s*tra\s*bí\s*mật|dieu\s*tra\s*bi\s*mat|tuyệt\s*đối\s*không\s*tiết\s*lộ|tuyet\s*doi\s*khong\s*tiet\s*lo|chuyển\s*vào\s*tài\s*khoản\s*tạm\s*giữ|chuyen\s*vao\s*tai\s*khoan\s*tam\s*giu|chứng\s*minh\s*trong\s*sạch|chung\s*minh\s*trong\s*sach)/i.test(lower)) authorityScore += 4;
+  const authorityMention = /\b(?:cong an|vien kiem sat|toa an|bo cong an|cuc an ninh|canh sat giao thong|csgt)\b/.test(normalized);
+  const authorityThreat = /\b(?:lenh bat|truy na|khoi to|rua tien|buon ma tuy|vi pham phap luat|vu an|dieu tra bi mat|tam giu|chung minh trong sach)\b/.test(normalized);
+  if (authorityMention && authorityThreat && (triggers.hasMoneyTransfer || triggers.hasUrgencyOrThreat || triggers.hasShortOrSuspiciousLink)) {
+    authorityScore = 5;
+  }
 
-  // 3. Phân tích kịch bản Trúng thưởng / Nhận quà
-  if (/(trúng\s*thưởng|trung\s*thuong|quà\s*tặng|qua\s*tang|tri\s*ân|tri\s*an|chúc\s*mừng|chuc\s*mung|quay\s*số|quay\s*so|giải\s*thưởng|giai\s*thuong|xe\s*sh|sổ\s*tiết\s*kiệm|100\s*triệu|iphone)/i.test(lower)) prizeScore += 4;
-  if (/(nộp\s*lệ\s*phí|nop\s*le\s*phi|đóng\s*thuế|dong\s*thue|phí\s*vận\s*chuyển|phi\s*van\s*chuyen|đặt\s*cọc\s*nhận|dat\s*coc\s*nhan|đóng\s*tiền\s*trước|dong\s*tien\s*truoc)/i.test(lower)) prizeScore += 4;
+  const prizeClaim = /\b(?:trung thuong|trung giai|giai thuong|xe sh|so tiet kiem|iphone|nhan qua tri an)\b/.test(normalized);
+  if (prizeClaim) prizeScore = 3;
+  if (prizeClaim && triggers.hasMoneyTransfer) prizeScore += 3;
 
-  // 4. Phân tích kịch bản Người quen mượn tiền (kể cả không dấu: me oi, con day, cap cuu...)
-  if (/(mẹ\s*ơi|me\s*oi|bố\s*ơi|bo\s*oi|ba\s*ơi|ba\s*oi|ông\s*ơi|ong\s*oi|bà\s*ơi|ba\s*oi|con\s*đây|con\s*day|cháu\s*đây|chau\s*day|anh\s*chị\s*ơi|anh\s*chi\s*oi|bạn\s*à|ban\s*a|mình\s*là|minh\s*la)/i.test(lower)) relativeScore += 3;
-  if (/(cho\s*(?:mình|em|con|cháu|minh|chau)\s*(?:mượn|vay|muon)|vay\s*gấp|vay\s*gap|mượn\s*gấp|muon\s*gap|kẹt\s*tiền|ket\s*tien|cần\s*gấp|can\s*gap|chuyển\s*khoản\s*hộ|chuyen\s*khoan\s*ho|chuyển\s*giúp|chuyen\s*giup|cấp\s*cứu|cap\s*cuu|bệnh\s*viện|benh\s*vien|viện\s*phí|vien\s*phi)/i.test(lower)) relativeScore += 4;
-  if (/(số\s*mới|so\s*moi|mất\s*máy|mat\s*may|rơi\s*xuống\s*nước|roi\s*xuong\s*nuoc|hỏng\s*máy|hong\s*may|tài\s*khoản.*bạn|tai\s*khoan.*ban|stk.*bạn|stk.*ban)/i.test(lower)) relativeScore += 3;
+  const relativeIdentity = /\b(?:me oi|bo oi|ba oi|ong oi|con day|chau day|anh chi oi|minh la con|con la)\b/.test(normalized);
+  if (relativeIdentity && triggers.hasMoneyTransfer) relativeScore = 4;
 
-  // 5. Phân tích kịch bản Việc làm / Đầu tư online
-  if (/(việc\s*làm\s*tại\s*nhà|viec\s*lam\s*tai\s*nha|tuyển\s*dụng|tuyen\s*dung|ctv|cộng\s*tác\s*viên|cong\s*tac\s*vien|đánh\s*giá\s*sản\s*phẩm|danh\s*gia\s*san\s*pham|thả\s*tim|tha\s*tim|giật\s*đơn|giat\s*don|xem\s*video|tiktok|shopee|lazada)/i.test(lower)) jobScore += 3;
-  if (/(hoa\s*hồng|hoa\s*hong|[0-9]+%|thu\s*nhập|thu\s*nhap|[0-9]+\s*(?:triệu|k)|kiếm\s*tiền|kiem\s*tien|đầu\s*tư|dau\s*tu|chứng\s*khoán|chung\s*khoan|tiền\s*ảo|tien\s*ao|forex)/i.test(lower)) jobScore += 3;
-  if (/(nạp.*nhiệm\s*vụ|nap.*nhiem\s*vu|nạp\s*tiền|nap\s*tien|nạp\s*vốn|nap\s*von|telegram|nhóm\s*zalo|nhom\s*zalo|nâng\s*cấp\s*vip|nang\s*cap\s*vip)/i.test(lower)) jobScore += 4;
+  const jobContext = /\b(?:viec lam|tuyen dung|ctv|cong tac vien|danh gia san pham|tha tim|giat don|xem video|dau tu|gop von|forex|chung khoan|tien ao)\b/.test(normalized);
+  const unrealisticReturn = /\b(?:hoa hong|thu nhap|kiem tien|loi nhuan|lai cao)\b/.test(normalized) || /\b\d+\s*%/.test(normalized);
+  const taskDeposit = triggers.hasMoneyTransfer && /\b(?:nhiem vu|vip|don hang|cong viec|telegram|zalo)\b/.test(normalized);
+  if (jobContext && (unrealisticReturn || triggers.hasMoneyTransfer)) jobScore = 3;
+  if (taskDeposit) jobScore = Math.max(jobScore, 6);
 
   // Xác định kịch bản có điểm cao nhất
   const scores = [

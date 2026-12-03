@@ -39,7 +39,7 @@ async function testQuotaFallsBackToNextModel() {
   };
 
   try {
-    const result = await analyzeWithGemini('Tin nhắn cần kiểm tra.', 'test-api-key');
+    const result = await analyzeWithGemini('Quy khach vui long cung cap ma OTP 6 so de mo khoa the.', 'test-api-key');
     assert.deepStrictEqual(requestedModels, [
       'gemini-3.5-flash-lite',
       'gemini-3.1-flash-lite'
