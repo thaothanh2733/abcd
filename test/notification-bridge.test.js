@@ -38,6 +38,8 @@ const {
   assert.equal(isNotificationSummary('1 cuộc trò chuyện'), true);
   assert.equal(isNotificationSummary('2 conversations'), true);
   assert.equal(isNotificationSummary('Bắt đầu cuộc trò chuyện'), true);
+  assert.equal(isNotificationSummary('Bạn có tin nhắn mới'), true);
+  assert.equal(isNotificationSummary('Bạn có 2 tin nhắn mới'), true);
   assert.equal(isNotificationSummary('Bạn ơi, chuyển tiền giúp mình'), false);
 
   let inquiryCount = 0;
@@ -53,6 +55,14 @@ const {
   });
   assert.equal(result.status, 'IGNORED_SUMMARY');
   assert.equal(inquiryCount, 0, 'Conversation summaries must not enter the scam analyzer');
+
+  const zaloResult = handleIncomingNotification({
+    packageName: 'com.zing.zalo',
+    title: 'Zalo',
+    content: 'Bạn có tin nhắn mới'
+  });
+  assert.equal(zaloResult.status, 'IGNORED_SUMMARY');
+  assert.equal(inquiryCount, 0, 'Generic Zalo notifications must not enter the scam analyzer');
 }
 
 // 2. Kiểm tra xử lý thông báo với cơ chế bảo vệ

@@ -450,7 +450,7 @@ console.log('================================================================\n'
     html.includes('id="notificationPresentationMode"') &&
     html.includes('value="fullscreen"') &&
     app.includes('setNotificationPresentationMode(mode)') &&
-    html.includes('notificationBridge.js?v=android-message-content-filter-v2') &&
+    html.includes('notificationBridge.js?v=android-message-content-filter-v3') &&
     messageNotifier.includes('setFullScreenIntent(pendingIntent, true)');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&

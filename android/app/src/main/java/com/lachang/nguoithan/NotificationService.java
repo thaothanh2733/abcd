@@ -120,7 +120,7 @@ public class NotificationService extends NotificationListenerService {
             .trim();
 
         return normalized.matches(
-            "^(?:\\d+\\s+)?(?:cuoc tro chuyen|cuoc hoi thoai|tin nhan moi|bat dau cuoc tro chuyen|start (?:a )?conversation|new messages?|new conversations?|conversations?)$"
+            "^(?:\\d+\\s+)?(?:cuoc tro chuyen|cuoc hoi thoai|tin nhan moi|ban co (?:(?:\\d+|mot)\\s+)?tin nhan moi|bat dau cuoc tro chuyen|start (?:a )?conversation|new messages?|new conversations?|conversations?)$"
         );
     }
 
