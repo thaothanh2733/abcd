@@ -87,6 +87,16 @@ public class NotificationService extends NotificationListenerService {
             }
         }
 
+        CharSequence[] textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+        if (textLines != null) {
+            for (int index = textLines.length - 1; index >= 0; index--) {
+                CharSequence line = textLines[index];
+                if (!TextUtils.isEmpty(line) && !isNotificationSummary(line.toString())) {
+                    return new ExtractedMessage("", line.toString().trim());
+                }
+            }
+        }
+
         CharSequence bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
         if (!TextUtils.isEmpty(bigText) && !isNotificationSummary(bigText.toString())) {
             return new ExtractedMessage("", bigText.toString().trim());
@@ -110,7 +120,7 @@ public class NotificationService extends NotificationListenerService {
             .trim();
 
         return normalized.matches(
-            "^(?:\\d+\\s+)?(?:cuoc tro chuyen|cuoc hoi thoai|tin nhan moi|new messages?|new conversations?|conversations?)$"
+            "^(?:\\d+\\s+)?(?:cuoc tro chuyen|cuoc hoi thoai|tin nhan moi|bat dau cuoc tro chuyen|start (?:a )?conversation|new messages?|new conversations?|conversations?)$"
         );
     }
 

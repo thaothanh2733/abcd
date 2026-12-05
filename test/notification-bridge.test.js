@@ -37,6 +37,7 @@ const {
 {
   assert.equal(isNotificationSummary('1 cuộc trò chuyện'), true);
   assert.equal(isNotificationSummary('2 conversations'), true);
+  assert.equal(isNotificationSummary('Bắt đầu cuộc trò chuyện'), true);
   assert.equal(isNotificationSummary('Bạn ơi, chuyển tiền giúp mình'), false);
 
   let inquiryCount = 0;
@@ -48,7 +49,7 @@ const {
   const result = handleIncomingNotification({
     packageName: 'com.facebook.orca',
     title: 'Messenger',
-    content: '1 cuộc trò chuyện'
+    content: 'Bắt đầu cuộc trò chuyện'
   });
   assert.equal(result.status, 'IGNORED_SUMMARY');
   assert.equal(inquiryCount, 0, 'Conversation summaries must not enter the scam analyzer');

@@ -60,7 +60,7 @@ function isNotificationSummary(content) {
     .replace(/\s+/g, ' ')
     .trim();
 
-  return /^(?:\d+\s+)?(?:cuoc tro chuyen|cuoc hoi thoai|tin nhan moi|new messages?|new conversations?|conversations?)$/.test(normalized);
+  return /^(?:\d+\s+)?(?:cuoc tro chuyen|cuoc hoi thoai|tin nhan moi|bat dau cuoc tro chuyen|start (?:a )?conversation|new messages?|new conversations?|conversations?)$/.test(normalized);
 }
 
 /**
