@@ -57,9 +57,12 @@ async function main() {
     assert.strictEqual(fallbackResponse.body.answered_by, 'rule_engine');
     assert.match(fallbackResponse.body.answer, /đóng trang đó ngay/i);
 
-    const offlineAnswer = buildOfflineFollowUpAnswer('Làm sao biết thật hay giả?', {});
-    assert.match(offlineAnswer, /số tổng đài chính thức/i);
-    assert.ok(offlineAnswer.length > 0);
+    const messengerAnswer = buildOfflineFollowUpAnswer('Báo ai đây?', { isSmsMessage: false });
+    assert.match(messengerAnswer, /con cháu/i);
+    assert.doesNotMatch(messengerAnswer, /156|tổng đài/i);
+
+    const smsAnswer = buildOfflineFollowUpAnswer('Báo ai đây?', { isSmsMessage: true });
+    assert.match(smsAnswer, /156/);
 
     console.log('ĐẠT: Endpoint follow-up kiểm tra đầu vào và trả lời dự phòng offline an toàn.');
   } finally {

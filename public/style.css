@@ -843,8 +843,7 @@ body.dark-mode .clear-history-button {
   opacity: 0.72;
 }
 
-.speech-input-button,
-.sms-demo-button {
+.speech-input-button {
   width: 100%;
   min-height: 60px;
   margin-top: 0.8rem;
@@ -879,12 +878,6 @@ body.dark-mode .clear-history-button {
 
 .speech-input-status:empty {
   display: none;
-}
-
-.sms-demo-button {
-  border: 2px solid #164a70;
-  background: #e8f4fa;
-  color: #123d58;
 }
 
 .sms-demo-dialog {
@@ -1465,12 +1458,6 @@ body.dark-mode .speech-input-button.is-listening {
   border-color: #fca5a5;
   background: #b91c1c;
   color: #ffffff;
-}
-
-body.dark-mode .sms-demo-button {
-  border: 2px solid #facc15;
-  background: #242424;
-  color: #facc15;
 }
 
 body.dark-mode .emergency-call-link {

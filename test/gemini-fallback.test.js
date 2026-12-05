@@ -25,7 +25,8 @@ function apiResponse(status, body) {
 async function testQuotaFallsBackToNextModel() {
   const originalFetch = global.fetch;
   const requestedModels = [];
-  global.fetch = async (url) => {
+  let promptText = '';
+  global.fetch = async (url, options) => {
     const modelName = url.match(/models\/([^:]+):/)[1];
     requestedModels.push(modelName);
 
@@ -33,6 +34,7 @@ async function testQuotaFallsBackToNextModel() {
       return apiResponse(429, { error: { message: 'Quota exceeded' } });
     }
 
+    promptText = JSON.parse(options.body).contents[0].parts[0].text;
     return apiResponse(200, {
       candidates: [{ content: { parts: [{ text: JSON.stringify(expectedResult) }] } }]
     });
@@ -46,6 +48,8 @@ async function testQuotaFallsBackToNextModel() {
     ]);
     assert.strictEqual(result.model_used, 'gemini-3.1-flash-lite');
     assert.strictEqual(result.analyzed_by, 'gemini_ai');
+    assert.match(promptText, /Nguồn không phải SMS hoặc chưa rõ/);
+    assert.match(promptText, /Không đề cập tổng đài 156/);
   } finally {
     global.fetch = originalFetch;
   }

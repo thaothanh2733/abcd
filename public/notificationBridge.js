@@ -30,6 +30,16 @@ const EXCLUDED_BANKING_TITLES = [
   'vietinbank ipay', 'mbbank', 'techcombank', 'vpbank neo', 'tpbank'
 ];
 
+const SMS_MESSAGE_PACKAGES = [
+  'com.google.android.apps.messaging',
+  'com.android.mms',
+  'com.samsung.android.messaging'
+];
+
+function isSmsMessagePackage(packageName) {
+  return SMS_MESSAGE_PACKAGES.includes(String(packageName || '').toLowerCase());
+}
+
 /**
  * Kiểm tra xem thông báo có thuộc ứng dụng tài chính/ngân hàng cần bảo mật hay không
  */
@@ -89,7 +99,8 @@ function handleIncomingNotification(payload) {
     window.triggerNotificationInquiry({
       sender: title || 'Người gửi lạ',
       content: content.trim(),
-      packageName
+      packageName,
+      isSmsMessage: isSmsMessagePackage(packageName)
     });
     return { status: 'INQUIRY_PROMPTED', sender: title };
   }
@@ -118,6 +129,7 @@ if (typeof module !== 'undefined' && module.exports) {
     EXCLUDED_BANKING_PACKAGES,
     EXCLUDED_BANKING_TITLES,
     isExcludedBankingNotification,
+    isSmsMessagePackage,
     isNotificationSummary,
     handleIncomingNotification
   };

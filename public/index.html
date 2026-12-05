@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f4f6f7">
   <meta name="description" content="Dán tin nhắn hoặc tải ảnh để kiểm tra dấu hiệu lừa đảo.">
   <title>Lá Chắn Người Thân - Kiểm tra tin nhắn</title>
-  <link rel="stylesheet" href="style.css?v=android-message-alert-settings-v1">
+  <link rel="stylesheet" href="style.css?v=remove-sms-demo-v1">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="app-icon.png">
   <link rel="apple-touch-icon" href="app-icon.png">
@@ -178,7 +178,6 @@
 
         <button type="button" id="analyzeBtn" class="glass-button analyze-button">Kiểm tra tin nhắn</button>
         <p class="privacy-note checker-privacy-note">🔒 Bảo đảm riêng tư: Hệ thống không lưu trữ tin nhắn của bạn.</p>
-        <button type="button" id="smsDemoBtn" class="glass-button sms-demo-button">📱 Thử nghiệm: Nhận tin nhắn SMS lạ</button>
       </div>
 
       <div class="loading-box" id="loadingBox" role="status" aria-live="polite">
@@ -329,9 +328,9 @@
 
   <dialog class="sms-demo-dialog" id="smsDemoDialog" aria-labelledby="smsDemoTitle" aria-describedby="smsDemoDescription smsDemoQuestion">
     <div class="sms-demo-content">
-      <h2 id="smsDemoTitle">Tin nhắn SMS lạ</h2>
-      <p id="smsDemoDescription">Đây là tin nhắn minh họa. Bạn có thể chọn kiểm tra hoặc bỏ qua.</p>
-      <p class="sms-demo-question" id="smsDemoQuestion">Bạn vừa nhận được một tin nhắn lạ. Bạn có muốn kiểm tra không? Hãy nói CÓ hoặc KHÔNG, hoặc chạm một nút bên dưới.</p>
+      <h2 id="smsDemoTitle">Tin nhắn mới</h2>
+      <p id="smsDemoDescription">Bạn có thể xem nội dung và chọn có muốn kiểm tra hay không.</p>
+      <p class="sms-demo-question" id="smsDemoQuestion">Bạn vừa nhận được một tin nhắn mới. Bạn có muốn kiểm tra không? Hãy nói CÓ hoặc KHÔNG, hoặc chạm một nút bên dưới.</p>
       <div class="sms-demo-mic-status" id="smsDemoMicStatus" role="status" aria-live="polite">
         <span class="sms-demo-mic-indicator" aria-hidden="true">🎙️</span>
         <span id="smsDemoVoiceStatus">Đang đọc câu hỏi...</span>
@@ -348,7 +347,7 @@
   <script src="history.js"></script>
   <script src="familyContacts.js"></script>
   <script src="followUpUtils.js"></script>
-  <script src="notificationBridge.js?v=android-message-content-filter-v3"></script>
-  <script src="app.js?v=android-result-autoread-hotline-v1"></script>
+  <script src="notificationBridge.js?v=source-aware-messenger-v1"></script>
+  <script src="app.js?v=source-aware-hotline-and-messenger-v1"></script>
 </body>
 </html>

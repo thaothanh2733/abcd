@@ -11,6 +11,7 @@ let currentPreviewUrl = null;
 let currentExtractedText = '';
 let currentResultText = '';
 let currentResultData = null;
+let currentResultIsSmsMessage = false;
 let preferredVietnameseVoice = null;
 let currentAudio = null;
 let currentAudioFallback = null;
@@ -53,6 +54,7 @@ let smsVoicePromptEndTimer = null;
 let smsDemoCloseEventsToIgnore = 0;
 let pendingNotificationContent = null;
 let pendingNotificationSender = null;
+let pendingNotificationIsSmsMessage = false;
 let isServerOnline = false;
 const SLOW_RULES_SPEECH_TEXT = 'Nguyên tắc 3 chậm khi nhận tin lạ: Một, chậm lại: không vội làm theo, không hoảng sợ. Hai, chậm bấm: không bấm vào liên kết lạ, không gửi mã OTP. Ba, chậm chuyển: luôn gọi điện thoại cho con cháu trước khi chuyển tiền. Mẹo gia đình: cả nhà hãy đặt sẵn một câu hỏi bí mật, chẳng hạn tên thú cưng, để xác minh khi có người gọi video hoặc nhắn tin mượn tiền gấp.';
 
@@ -130,7 +132,6 @@ const fontSizeIndicator = document.getElementById('fontSizeIndicator');
 const themeBtn = document.getElementById('contrastBtn');
 const speechInputBtn = document.getElementById('speechInputBtn');
 const speechInputStatus = document.getElementById('speechInputStatus');
-const smsDemoBtn = document.getElementById('smsDemoBtn');
 const smsDemoDialog = document.getElementById('smsDemoDialog');
 const smsDemoDescription = document.getElementById('smsDemoDescription');
 const smsDemoAcceptBtn = document.getElementById('smsDemoAcceptBtn');
@@ -674,7 +675,6 @@ function refreshAnalyzeButton() {
   const isCoolingDown = Date.now() < analysisCooldownUntil;
   const isLocked = analysisInProgress || ocrIsRunning || isCoolingDown;
   analyzeBtn.disabled = isLocked;
-  smsDemoBtn.disabled = isLocked;
   analyzeBtn.setAttribute('aria-busy', String(analysisInProgress || ocrIsRunning));
   analyzeBtn.textContent = isLocked ? 'Đang kiểm tra...' : 'Kiểm tra tin nhắn';
 }
@@ -763,7 +763,7 @@ async function handleAnalyze(options = {}) {
         const requestPromise = fetch('/api/analyze', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: content }),
+          body: JSON.stringify({ text: content, isSmsMessage: options.isSmsMessage === true }),
           signal: controller ? controller.signal : undefined
         }).then(async (response) => {
           if (!response.ok) {
@@ -787,6 +787,7 @@ async function handleAnalyze(options = {}) {
       historyText: content,
       autoRead: options.autoRead !== false,
       voiceDemo: options.voiceDemo === true,
+      isSmsMessage: options.isSmsMessage === true,
       smsVoiceFlowToken: options.smsVoiceFlowToken
     });
   } catch (err) {
@@ -799,6 +800,7 @@ async function handleAnalyze(options = {}) {
       historyText: content,
       autoRead: options.autoRead !== false,
       voiceDemo: options.voiceDemo === true,
+      isSmsMessage: options.isSmsMessage === true,
       smsVoiceFlowToken: options.smsVoiceFlowToken
     });
   } finally {
@@ -814,11 +816,38 @@ function syncSlowRulesVisibility() {
   slowRulesCard.hidden = resultCard.style.display === 'block';
 }
 
+function prepareResultForMessageSource(data, isSmsMessage) {
+  if (isSmsMessage) return data;
+
+  const omitHotlineSentences = (text) => String(text || '')
+    .replace(/[^.!?]+[.!?]?/g, (sentence) =>
+      /(?:\b156\b|tổng đài|đường dây nóng)/i.test(sentence) ? '' : sentence)
+    .replace(/\s+/g, ' ')
+    .trim();
+  const recommendedActions = Array.isArray(data.recommended_actions)
+    ? data.recommended_actions.map((action) =>
+      /(?:\b156\b|tổng đài|đường dây nóng)/i.test(String(action))
+        ? 'Hãy nhờ con cháu hoặc người thân cùng kiểm tra và xử lý qua kênh chính thức.'
+        : action)
+    : data.recommended_actions;
+
+  return {
+    ...data,
+    explanation: omitHotlineSentences(data.explanation) ||
+      'Bạn hãy nhờ con cháu hoặc người thân cùng kiểm tra tin nhắn trước khi làm theo.',
+    recommended_actions: recommendedActions,
+    safety_reminder: omitHotlineSentences(data.safety_reminder) ||
+      'Nếu còn băn khoăn, hãy hỏi con cháu hoặc người thân trước khi làm theo.'
+  };
+}
+
 function renderResult(data, options = {}) {
   resetFollowupState();
   currentResultText = typeof options.historyText === 'string'
     ? options.historyText
     : textInput.value.trim();
+  currentResultIsSmsMessage = options.isSmsMessage === true;
+  data = prepareResultForMessageSource(data, currentResultIsSmsMessage);
   currentResultData = data;
 
   // Đặt class mức độ cho card kết quả
@@ -839,7 +868,7 @@ function renderResult(data, options = {}) {
   syncSlowRulesVisibility();
   const canReportScam = data.alert_level === 'NGUY HIỂM CAO' ||
     data.alert_level === 'CÓ DẤU HIỆU ĐÁNG NGỜ';
-  emergencyCallLink.hidden = !canReportScam;
+  emergencyCallLink.hidden = !canReportScam || !currentResultIsSmsMessage;
   if (emergencyFamilyBtn) emergencyFamilyBtn.hidden = data.alert_level !== 'NGUY HIỂM CAO';
 
   // Hiển thị kết quả đối soát liên kết độc hại nếu có
@@ -898,7 +927,10 @@ function renderResult(data, options = {}) {
   safetyReminderText.textContent = data.safety_reminder || 'Đừng vội làm theo yêu cầu trong tin nhắn. Nếu chưa chắc chắn, hãy hỏi người thân hoặc liên hệ trực tiếp với cơ quan, tổ chức qua kênh chính thức.';
 
   if (options.historyText && options.saveHistory !== false) {
-    saveHistoryEntry(options.historyText, data);
+    saveHistoryEntry(options.historyText, {
+      ...data,
+      is_sms_message: currentResultIsSmsMessage
+    });
   }
 
   if (data.alert_level === 'NGUY HIỂM CAO' && options.historyText) {
@@ -1122,7 +1154,8 @@ function getResultSpeechText() {
     .slice(0, 2)
     .map((item, i) => `Việc thứ ${i + 1}: ${item.textContent}`)
     .join('. ');
-  const hotlineAdvice = level === 'NGUY HIỂM CAO' || level === 'CÓ DẤU HIỆU ĐÁNG NGỜ'
+  const hotlineAdvice = currentResultIsSmsMessage &&
+    (level === 'NGUY HIỂM CAO' || level === 'CÓ DẤU HIỆU ĐÁNG NGỜ')
     ? 'Bạn có thể gọi miễn phí Tổng đài 156 để báo tin nhắn hoặc cuộc gọi có dấu hiệu lừa đảo.'
     : '';
 
@@ -1525,7 +1558,8 @@ function getFollowupContext() {
     messageText: currentResultText || textInput.value.trim(),
     alertLevel: result.alert_level || '',
     scenario: result.scenario || '',
-    explanation: result.explanation || ''
+    explanation: result.explanation || '',
+    isSmsMessage: currentResultIsSmsMessage
   };
 }
 
@@ -2061,7 +2095,6 @@ function cancelSpeechInput() {
  }
 }
 
-const SMS_DEMO_QUESTION = 'Bạn vừa nhận được một tin nhắn lạ. Bạn có muốn kiểm tra không? Hãy nói CÓ hoặc KHÔNG, hoặc chạm một nút bên dưới.';
 const SMS_REPEAT_QUESTION = 'Bạn có muốn nghe lại không? Hãy nói CÓ hoặc KHÔNG.';
 const SMS_UNCLEAR_PROMPT = 'Chưa nghe rõ, bạn vui lòng nói CÓ hoặc KHÔNG, hoặc bấm nút trên màn hình.';
 
@@ -2275,14 +2308,20 @@ function acceptSmsDemo() {
     smsDemoDialog.close();
   }
 
-  const textToAnalyze = pendingNotificationContent || 'Thông báo từ ngân hàng: Tài khoản của bạn sẽ bị khóa. Vui lòng cung cấp mã OTP để xác minh ngay.';
+  const textToAnalyze = pendingNotificationContent;
+  if (!textToAnalyze) {
+    cancelSmsVoiceFlow();
+    return;
+  }
+  const isSmsMessage = pendingNotificationIsSmsMessage;
   pendingNotificationContent = null;
   pendingNotificationSender = null;
+  pendingNotificationIsSmsMessage = false;
 
   startNewCheck({ keepSmsVoiceFlow: true });
   textInput.value = textToAnalyze;
   updateCharCount();
-  handleAnalyze({ voiceDemo: true, smsVoiceFlowToken: flowToken });
+  handleAnalyze({ voiceDemo: true, isSmsMessage, smsVoiceFlowToken: flowToken });
 }
 
 function dismissSmsDemo() {
@@ -2290,7 +2329,7 @@ function dismissSmsDemo() {
   setSmsVoiceStatus('Đã bỏ qua tin nhắn này.');
 }
 
-window.triggerNotificationInquiry = function ({ sender = 'Người gửi lạ', content = '' }) {
+window.triggerNotificationInquiry = function ({ sender = 'Người gửi lạ', content = '', isSmsMessage = false }) {
   if (typeof smsDemoDialog.showModal !== 'function') return;
 
   cancelSmsVoiceFlow();
@@ -2299,6 +2338,7 @@ window.triggerNotificationInquiry = function ({ sender = 'Người gửi lạ', 
 
   pendingNotificationContent = content;
   pendingNotificationSender = sender;
+  pendingNotificationIsSmsMessage = isSmsMessage === true;
 
   const titleEl = document.getElementById('smsDemoTitle');
   if (titleEl) titleEl.textContent = `Tin nhắn từ: ${sender}`;
@@ -2327,6 +2367,7 @@ function cancelSmsVoiceFlow({ keepSpeech = false } = {}) {
   if (!keepSpeech) stopSpeaking();
   pendingNotificationContent = null;
   pendingNotificationSender = null;
+  pendingNotificationIsSmsMessage = false;
   if (smsDemoDialog.open) {
     smsDemoCloseEventsToIgnore += 1;
     smsDemoDialog.close();
@@ -2334,22 +2375,6 @@ function cancelSmsVoiceFlow({ keepSpeech = false } = {}) {
   smsVoicePageStatus.hidden = true;
   smsVoicePageActions.hidden = true;
 }
-
-smsDemoBtn.addEventListener('click', () => {
-  if (typeof smsDemoDialog.showModal !== 'function') {
-    alert('Trình duyệt này chưa hỗ trợ hộp thoại mô phỏng SMS.');
-    return;
-  }
-
-  cancelSmsVoiceFlow();
-  cancelSpeechInput();
-  stopSpeaking();
-  smsDemoDescription.textContent = 'Đây là tin nhắn minh họa. Bạn có thể chọn kiểm tra hoặc bỏ qua.';
-  beginSmsVoiceFlow('initial');
-  smsDemoDialog.showModal();
-  speakSmsPrompt(SMS_DEMO_QUESTION, 'initial', smsVoiceFlowToken);
-  smsDemoAcceptBtn.focus();
-});
 
 smsDemoAcceptBtn.addEventListener('click', acceptSmsDemo);
 smsDemoDismissBtn.addEventListener('click', dismissSmsDemo);
@@ -2522,7 +2547,10 @@ function restoreHistoryEntry(item) {
   textInput.value = item.text;
   updateCharCount();
   if (!tabBtns[0].classList.contains('active')) tabBtns[0].click();
-  renderResult(item.result, { saveHistory: false });
+  renderResult(item.result, {
+    saveHistory: false,
+    isSmsMessage: item.result.is_sms_message === true
+  });
   updateHistorySelection();
   closeMobileSidebar();
 }

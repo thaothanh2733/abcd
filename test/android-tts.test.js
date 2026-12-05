@@ -88,6 +88,7 @@ const resultActions = [
   { textContent: 'Gọi ngân hàng theo số trên thẻ.' }
 ];
 const resultContext = {
+  currentResultIsSmsMessage: true,
   alertLevelText: { textContent: 'CÓ DẤU HIỆU ĐÁNG NGỜ' },
   explanationText: { textContent: 'Tin nhắn yêu cầu thao tác gấp.' },
   actionsList: { querySelectorAll: () => resultActions },
@@ -98,6 +99,29 @@ vm.runInContext(app.slice(speechTextStart, speechTextEnd), resultContext);
 assert.match(resultContext.getResultSpeechText(), /Tổng đài 156/);
 resultContext.alertLevelText.textContent = 'CHƯA THẤY DẤU HIỆU RÕ';
 assert.doesNotMatch(resultContext.getResultSpeechText(), /Tổng đài 156/);
+resultContext.alertLevelText.textContent = 'NGUY HIỂM CAO';
+resultContext.currentResultIsSmsMessage = false;
+assert.doesNotMatch(resultContext.getResultSpeechText(), /Tổng đài 156/);
+
+const sourceHelperStart = app.indexOf('function prepareResultForMessageSource(');
+const sourceHelperEnd = app.indexOf('\nfunction renderResult(', sourceHelperStart);
+assert(sourceHelperStart >= 0 && sourceHelperEnd > sourceHelperStart, 'Source-specific result handling should be available');
+const sourceContext = {};
+vm.createContext(sourceContext);
+vm.runInContext(app.slice(sourceHelperStart, sourceHelperEnd), sourceContext);
+const messengerResult = sourceContext.prepareResultForMessageSource({
+  explanation: 'Tin nhắn đáng ngờ. Hãy gọi tổng đài 156 để báo tin.',
+  recommended_actions: ['Gọi tổng đài 156.', 'Hỏi con cháu.'],
+  safety_reminder: 'Gọi đường dây nóng 156.'
+}, false);
+assert.doesNotMatch(JSON.stringify(messengerResult), /156|tổng đài|đường dây nóng/i);
+assert.match(messengerResult.recommended_actions[0], /con cháu/i);
+const smsResult = sourceContext.prepareResultForMessageSource({
+  explanation: 'Tin nhắn đáng ngờ. Hãy gọi tổng đài 156 để báo tin.',
+  recommended_actions: ['Gọi tổng đài 156.'],
+  safety_reminder: 'Gọi đường dây nóng 156.'
+}, true);
+assert.match(smsResult.recommended_actions[0], /156/);
 
 const smsResultStart = app.indexOf('function speakSmsDemoResult(');
 const smsResultEnd = app.indexOf('\nfunction acceptSmsDemo()', smsResultStart);

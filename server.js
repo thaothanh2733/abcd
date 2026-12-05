@@ -145,7 +145,7 @@ app.post('/api/set-key', (req, res) => {
  */
 app.post('/api/analyze', async (req, res) => {
   try {
-    const { text, clientMode, apiKey: requestApiKey } = req.body;
+    const { text, clientMode, apiKey: requestApiKey, isSmsMessage: smsMessageFlag } = req.body;
 
     // Kiểm tra tính hợp lệ của văn bản
     if (!text || typeof text !== 'string' || text.trim() === '') {
@@ -180,7 +180,9 @@ app.post('/api/analyze', async (req, res) => {
     if (canUseGemini && !forceRule) {
       try {
         // Thử phân tích bằng Gemini AI
-        result = await analyzeWithGemini(trimmedText, activeApiKey);
+        result = await analyzeWithGemini(trimmedText, activeApiKey, {
+          isSmsMessage: smsMessageFlag === true
+        });
         if (result.quality_fallback) {
           fallbackInfo = {
             triggered: true,
@@ -279,7 +281,7 @@ app.post('/api/follow-up', async (req, res) => {
     console.error('Lỗi khi trả lời câu hỏi thêm:', error);
     return res.status(500).json({
       error: 'LOI_HE_THONG',
-      message: 'Hệ thống đang bận một chút. Bạn hãy gọi cho con cháu hoặc tổng đài 156 để được hỗ trợ ngay nhé.'
+      message: 'Hệ thống đang bận một chút. Bạn hãy nhờ con cháu hoặc người thân hỗ trợ nhé.'
     });
   }
 });

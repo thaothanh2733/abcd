@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const {
   isExcludedBankingNotification,
+  isSmsMessagePackage,
   isNotificationSummary,
   handleIncomingNotification
 } = require('../public/notificationBridge');
@@ -32,6 +33,10 @@ const {
     false,
     'Ordinary SMS from phone number should NOT be excluded'
   );
+  assert.equal(isSmsMessagePackage('com.google.android.apps.messaging'), true);
+  assert.equal(isSmsMessagePackage('com.samsung.android.messaging'), true);
+  assert.equal(isSmsMessagePackage('com.facebook.orca'), false);
+  assert.equal(isSmsMessagePackage('com.zing.zalo'), false);
 }
 
 {
@@ -94,6 +99,14 @@ const {
   assert.equal(res.status, 'INQUIRY_PROMPTED', 'Scam notification triggers user consent inquiry');
   assert.equal(triggeredPayload.sender, 'Ban cu cap 3');
   assert.equal(triggeredPayload.content, 'Ban oi chuyen gap cho minh 5 trieu vao stk 1234 nay voi');
+  assert.equal(triggeredPayload.isSmsMessage, false);
+
+  handleIncomingNotification({
+    packageName: 'com.google.android.apps.messaging',
+    title: '0912345678',
+    content: 'Tai khoan se bi khoa, bam vao link nay de xac minh'
+  });
+  assert.equal(triggeredPayload.isSmsMessage, true);
 }
 
 console.log('ĐẠT: Notification Bridge loại trừ ngân hàng thật và kích hoạt hỏi ý kiến người cao tuổi chuẩn xác.');

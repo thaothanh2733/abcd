@@ -117,7 +117,7 @@ async function callGeminiModels(requestBody, apiKey) {
 /**
  * Gọi API Google Gemini với xử lý lỗi, timeout và áp dụng lớp luật cứng bảo vệ
  */
-async function analyzeWithGemini(rawText, apiKeyOverride = null) {
+async function analyzeWithGemini(rawText, apiKeyOverride = null, options = {}) {
   const apiKey = apiKeyOverride || process.env.GEMINI_API_KEY;
 
   if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
@@ -126,6 +126,9 @@ async function analyzeWithGemini(rawText, apiKeyOverride = null) {
 
   // 1. Che thông tin nhạy cảm trước khi gửi tới API bên thứ 3 (Bảo vệ quyền riêng tư)
   const maskedText = maskSensitiveData(rawText);
+  const sourceGuidance = options.isSmsMessage === true
+    ? 'Nguồn là tin nhắn SMS. Có thể hướng dẫn báo cáo tin nhắn SMS lừa đảo qua 156 khi phù hợp.'
+    : 'Nguồn không phải SMS hoặc chưa rõ. Không đề cập tổng đài 156; nếu cần, khuyên người dùng trao đổi với con cháu hoặc người thân.';
 
   const requestBody = {
     contents: [
@@ -133,7 +136,7 @@ async function analyzeWithGemini(rawText, apiKeyOverride = null) {
         role: 'user',
         parts: [
           {
-            text: `${GEMINI_SYSTEM_PROMPT}\n\nNỘI DUNG TIN NHẮN CẦN PHÂN TÍCH:\n"""\n${maskedText}\n"""`
+            text: `${GEMINI_SYSTEM_PROMPT}\n\nHƯỚNG DẪN THEO NGUỒN: ${sourceGuidance}\n\nNỘI DUNG TIN NHẮN CẦN PHÂN TÍCH:\n"""\n${maskedText}\n"""`
           }
         ]
       }
@@ -183,7 +186,8 @@ Quy tắc trả lời BẮT BUỘC:
 1. Trả lời ngắn gọn từ 2 đến 4 câu tiếng Việt, dùng từ ngữ đời thường, ấm áp, dễ hiểu (để đọc thành tiếng cho người cao tuổi nghe rõ).
 2. Xưng hô với người dùng là "bạn". Không dùng thuật ngữ kỹ thuật phức tạp.
 3. Không bao giờ khẳng định một tin nhắn lạ là an toàn 100%, không bao giờ khuyên nhập mật khẩu hay mã OTP.
-4. Nếu người dùng lỡ bấm link hoặc chuyển tiền, khuyên bình tĩnh khóa thẻ ngân hàng ngay (gọi tổng đài ngân hàng hoặc nhờ con cháu) và báo tổng đài 156 hoặc công an gần nhất.`;
+4. Nếu người dùng lỡ bấm link hoặc chuyển tiền, khuyên bình tĩnh nhờ con cháu/người thân hỗ trợ liên hệ ngân hàng qua kênh chính thức.
+5. Chỉ khi ngữ cảnh xác nhận nguồn là SMS, mới được nhắc báo cáo tin nhắn qua 156. Với nguồn khác hoặc không rõ, không đề cập 156 và hướng người dùng tới con cháu/người thân.`;
 
 /**
  * Hỏi thêm Trợ lý Lá Chắn dựa trên kết quả phân tích hiện tại
@@ -199,8 +203,12 @@ async function askFollowUpWithGemini(question, context = {}, apiKeyOverride = nu
   const alertLevel = String(context.alertLevel || 'CHƯA RÕ');
   const scenario = String(context.scenario || 'Chưa xác định');
   const explanation = String(context.explanation || '').slice(0, 400);
+  const sourceGuidance = context.isSmsMessage === true
+    ? 'Nguồn là SMS; chỉ khi phù hợp mới hướng dẫn báo cáo tin nhắn qua 156.'
+    : 'Nguồn không phải SMS hoặc chưa rõ; tuyệt đối không đề cập 156, hãy hướng dẫn người dùng nhờ con cháu/người thân.';
 
   const prompt = `${FOLLOW_UP_SYSTEM_PROMPT}
+HƯỚNG DẪN THEO NGUỒN: ${sourceGuidance}
 
 NGỮ CẢNH TIN NHẮN VỪA KIỂM TRA:
 - Mức cảnh báo: ${alertLevel}

@@ -4,7 +4,7 @@ const vm = require('node:vm');
 
 const app = fs.readFileSync(require.resolve('../public/app.js'), 'utf8');
 const sourceStart = app.indexOf('let nextAndroidSpeechRecognitionId = 0;');
-const sourceEnd = app.indexOf('\nconst SMS_DEMO_QUESTION', sourceStart);
+const sourceEnd = app.indexOf('\nconst SMS_REPEAT_QUESTION', sourceStart);
 assert(sourceStart >= 0 && sourceEnd > sourceStart, 'Speech input handlers should be present');
 
 const recognitions = [];

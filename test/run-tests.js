@@ -223,6 +223,7 @@ console.log('================================================================\n'
   const historyStore = fs.readFileSync(__dirname + '/../public/history.js', 'utf-8');
   const mainActivity = fs.readFileSync(__dirname + '/../android/app/src/main/java/com/lachang/nguoithan/MainActivity.java', 'utf-8');
   const messageNotifier = fs.readFileSync(__dirname + '/../android/app/src/main/java/com/lachang/nguoithan/MessageAlertNotifier.java', 'utf-8');
+  const notificationService = fs.readFileSync(__dirname + '/../android/app/src/main/java/com/lachang/nguoithan/NotificationService.java', 'utf-8');
   const hasMobileMedia = css.includes('@media (max-width: 768px)');
   const hasFontScaling = html.includes('id="fontDecreaseBtn"') &&
     html.includes('id="fontIncreaseBtn"') &&
@@ -260,15 +261,17 @@ console.log('================================================================\n'
     app.includes('window.localStorage');
   const mobileSpeechPromptPosition = app.indexOf("speakText('Đang kiểm tra.', null, ttsBtn)");
   const analyzeFetchPosition = app.indexOf("const requestPromise = fetch('/api/analyze'");
-  const hasVoiceAndSmsAccessibility = html.includes('id="speechInputBtn"') &&
+  const hasVoiceAndNotificationAccessibility = html.includes('id="speechInputBtn"') &&
     html.includes('id="speechInputStatus"') &&
-    html.includes('id="smsDemoBtn"') &&
+    !html.includes('id="smsDemoBtn"') &&
+    !app.includes('smsDemoBtn') &&
     html.includes('<dialog') &&
     html.includes('id="smsDemoAcceptBtn"') &&
     html.includes('id="smsDemoDismissBtn"') &&
     html.includes('id="smsVoiceRepeatYesBtn"') &&
     html.includes('id="smsVoiceRepeatNoBtn"') &&
-    html.includes('Bạn vừa nhận được một tin nhắn lạ. Bạn có muốn kiểm tra không?') &&
+    html.includes('Bạn vừa nhận được một tin nhắn mới. Bạn có muốn kiểm tra không?') &&
+    !html.includes('Đây là tin nhắn minh họa.') &&
     html.includes('id="smsVoicePageStatus"') &&
     html.indexOf('id="alertLevelText"') < html.indexOf('id="ttsBtn"') &&
     html.indexOf('id="ttsBtn"') < html.indexOf('class="result-body"') &&
@@ -280,7 +283,7 @@ console.log('================================================================\n'
     !html.includes('id="keyboardDictationBtn"') &&
     !app.includes('keyboardDictationBtn') &&
     app.includes('Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.') &&
-    app.includes("handleAnalyze({ voiceDemo: true, smsVoiceFlowToken: flowToken })") &&
+    app.includes("handleAnalyze({ voiceDemo: true, isSmsMessage, smsVoiceFlowToken: flowToken })") &&
     app.includes('function classifySmsVoiceCommand') &&
     app.includes('function speakSmsDemoResult(askToRepeat, flowToken)') &&
     app.includes('speakStaticText(getResultSpeechText(), () => {') &&
@@ -292,7 +295,6 @@ console.log('================================================================\n'
     app.includes("window.addEventListener('pagehide'") &&
     !app.slice(app.indexOf('function dismissSmsDemo()'), app.indexOf('window.triggerNotificationInquiry'))
       .includes('speakStaticText(') &&
-    app.includes("const SMS_DEMO_QUESTION = 'Bạn vừa nhận được một tin nhắn lạ.") &&
     app.includes('SMS_REPEAT_QUESTION') &&
     app.includes('utterance.rate = 0.9') &&
     app.includes('utterance.pitch = 1.08') &&
@@ -329,13 +331,15 @@ console.log('================================================================\n'
     app.includes('Không phát được âm thanh. Hãy kiểm tra âm lượng, chế độ im lặng và thử lại.') &&
     app.includes('speakResult();') &&
     app.includes('speakSmsDemoResult(true, options.smsVoiceFlowToken);') &&
+    app.includes('function prepareResultForMessageSource(data, isSmsMessage)') &&
+    app.includes('pendingNotificationIsSmsMessage = isSmsMessage === true;') &&
     html.includes('id="speechPlaybackStatus"') &&
     html.includes('id="slowRulesSpeechStatus"') &&
     css.includes('.speech-playback-status') &&
     html.includes('ttsUtils.js') &&
     html.includes('Bảo đảm riêng tư: Hệ thống không lưu trữ tin nhắn của bạn.') &&
     html.indexOf('id="analyzeBtn"') < html.indexOf('class="privacy-note checker-privacy-note"') &&
-    html.indexOf('class="privacy-note checker-privacy-note"') < html.indexOf('id="smsDemoBtn"') &&
+    !app.includes('const SMS_DEMO_QUESTION') &&
     !html.includes('Che mã OTP, mật khẩu và số tài khoản trước khi kiểm tra.') &&
     !html.includes('Trình duyệt có thể xử lý giọng nói qua dịch vụ nhận dạng') &&
     /\.speech-input-button\s*\{\s*min-height:\s*64px;/.test(css) &&
@@ -439,7 +443,7 @@ console.log('================================================================\n'
     !app.includes('keyboardDictationBtn') &&
     !app.includes('micro trên bàn phím') &&
     !app.includes('iPhone') &&
-    html.includes('src="app.js?v=android-result-autoread-hotline-v1"') &&
+    html.includes('src="app.js?v=source-aware-hotline-and-messenger-v1"') &&
     !css.includes('#keyboardDictationBtn[hidden]');
   const hasAndroidAudioAndBackgroundAlerts =
     app.includes('function hasNativeSpeechOutput()') &&
@@ -450,14 +454,16 @@ console.log('================================================================\n'
     html.includes('id="notificationPresentationMode"') &&
     html.includes('value="fullscreen"') &&
     app.includes('setNotificationPresentationMode(mode)') &&
-    html.includes('notificationBridge.js?v=android-message-content-filter-v3') &&
+    html.includes('notificationBridge.js?v=source-aware-messenger-v1') &&
+    notificationService.includes('"com.facebook.katana"') &&
+    !notificationService.includes('Notification.FLAG_GROUP_SUMMARY') &&
     messageNotifier.includes('setFullScreenIntent(pendingIntent, true)');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
     !app.includes('QUICK_TEST_MESSAGES') &&
     !css.includes('.quick-test-button') &&
     app.includes("speakText('Đang kiểm tra.', null, ttsBtn)") &&
-    app.includes('emergencyCallLink.hidden = !canReportScam') &&
+    app.includes('emergencyCallLink.hidden = !canReportScam || !currentResultIsSmsMessage') &&
     html.includes('href="tel:156"') &&
     html.includes('id="slowRulesCard"') &&
     html.includes('id="slowRulesSpeakBtn"') &&
@@ -488,7 +494,7 @@ console.log('================================================================\n'
     css.includes('.guide-svg');
   const pass = hasMobileMedia && hasFontScaling && hasSeniorFriendlyResults &&
     hasThemeToggle && hasDarkPalette && hasDarkModeFocus && hasReadableDarkHelpers &&
-    hasHistorySidebar && hasVoiceAndSmsAccessibility && hasPerformanceAndSharing &&
+    hasHistorySidebar && hasVoiceAndNotificationAccessibility && hasPerformanceAndSharing &&
     hasSeniorFriendlyQrDisplay && hasAnalysisTimeoutFallback && hasLiveFollowupSpeech &&
     hasRepeatableSpeechInput &&
     hasSeniorSafetyFeatures && hasAndroidAudioAndBackgroundAlerts && hasGuideTab;
@@ -496,7 +502,7 @@ console.log('================================================================\n'
     11,
     'Sử dụng trên giao diện điện thoại & trợ năng người cao tuổi',
     'Giao diện mobile, tăng/giảm chữ 4px, tự đọc an toàn và tab hướng dẫn có 3 hình SVG',
-    `Mobile: ${hasMobileMedia}, Cỡ chữ: ${hasFontScaling}, Bố cục kết quả: ${hasSeniorFriendlyResults}, Sáng/tối: ${hasThemeToggle}, Bảng màu tối: ${hasDarkPalette}, Focus rõ: ${hasDarkModeFocus}, Chữ phụ dễ đọc: ${hasReadableDarkHelpers}, Sidebar lịch sử: ${hasHistorySidebar}, Giọng nói và SMS demo: ${hasVoiceAndSmsAccessibility}, Chia sẻ và hiệu năng: ${hasPerformanceAndSharing}, Tự đọc/156/3 chậm: ${hasSeniorSafetyFeatures}, Android TTS/cảnh báo nền: ${hasAndroidAudioAndBackgroundAlerts}, Hướng dẫn: ${hasGuideTab}`,
+    `Mobile: ${hasMobileMedia}, Cỡ chữ: ${hasFontScaling}, Bố cục kết quả: ${hasSeniorFriendlyResults}, Sáng/tối: ${hasThemeToggle}, Bảng màu tối: ${hasDarkPalette}, Focus rõ: ${hasDarkModeFocus}, Chữ phụ dễ đọc: ${hasReadableDarkHelpers}, Sidebar lịch sử: ${hasHistorySidebar}, Giọng nói và hỏi xác nhận tin nhắn: ${hasVoiceAndNotificationAccessibility}, Chia sẻ và hiệu năng: ${hasPerformanceAndSharing}, Tự đọc/156/3 chậm: ${hasSeniorSafetyFeatures}, Android TTS/cảnh báo nền: ${hasAndroidAudioAndBackgroundAlerts}, Hướng dẫn: ${hasGuideTab}`,
     pass,
     pass ? 'Đạt tiêu chuẩn UI/UX người cao tuổi' : 'Thiếu responsive hoặc trợ năng'
   );

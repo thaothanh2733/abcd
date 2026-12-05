@@ -8,21 +8,28 @@
   function buildOfflineFollowUpAnswer(question, context = {}) {
     const q = String(question || '').toLowerCase();
     const alertLevel = String(context.alertLevel || '');
+    const isSmsMessage = context.isSmsMessage === true;
 
     if (q.includes('lỡ bấm') || q.includes('bấm vào link') || q.includes('nhấn vào') || q.includes('cài app') || q.includes('tải')) {
       return 'Bạn đừng quá hoảng nhé. Nếu mới chỉ bấm vào trang web mà chưa nhập mật khẩu hay mã OTP, bạn hãy đóng trang đó ngay, tắt mạng Wi-Fi/4G tạm thời và nhờ con cháu kiểm tra giúp điện thoại. Nếu đã lỡ nhập mật khẩu hoặc cài ứng dụng lạ, hãy gọi ngay cho ngân hàng để tạm khóa tài khoản và ra công an phường gần nhất trình báo.';
     }
 
     if (q.includes('chuyển tiền') || q.includes('lỡ chuyển') || q.includes('mất tiền') || q.includes('otp')) {
-      return 'Nếu chưa chuyển tiền hoặc chưa đọc mã OTP, bạn hãy dừng lại ngay và tuyệt đối không gửi thêm gì. Nếu đã lỡ chuyển tiền rồi, bạn hãy gọi ngay số đường dây nóng của ngân hàng để báo khóa tài khoản, chụp lại màn hình tin nhắn làm bằng chứng và báo công an gần nhất hoặc gọi tổng đài 156 miễn phí.';
+      return isSmsMessage
+        ? 'Nếu chưa chuyển tiền hoặc chưa đọc mã OTP, bạn hãy dừng lại ngay và tuyệt đối không gửi thêm gì. Nếu đã lỡ chuyển tiền rồi, hãy nhờ con cháu hỗ trợ liên hệ ngân hàng qua kênh chính thức, chụp lại màn hình làm bằng chứng và báo tin nhắn SMS qua tổng đài 156 miễn phí.'
+        : 'Nếu chưa chuyển tiền hoặc chưa đọc mã OTP, bạn hãy dừng lại ngay và tuyệt đối không gửi thêm gì. Nếu đã lỡ chuyển tiền rồi, hãy báo ngay cho con cháu để cùng liên hệ ngân hàng qua kênh chính thức, chụp lại màn hình tin nhắn làm bằng chứng.';
     }
 
     if (q.includes('thật hay giả') || q.includes('kiểm chứng') || q.includes('số này') || q.includes('gọi lại') || q.includes('xác minh')) {
-      return 'Bạn không nên gọi lại hay nhắn tin vào số vừa gửi tin lạ. Để biết thật hay giả, bạn hãy tự tìm số tổng đài chính thức in trên thẻ ngân hàng hoặc gọi vào số điện thoại cũ mà bạn đã lưu của con cháu để hỏi trực tiếp. Nếu là người thân gọi video mượn tiền, hãy hỏi lại một câu hỏi bí mật mà chỉ người trong nhà mới biết.';
+      return isSmsMessage
+        ? 'Bạn không nên gọi lại hay nhắn tin vào số vừa gửi tin lạ. Hãy hỏi con cháu cùng kiểm tra và chỉ liên hệ tổ chức qua kênh chính thức mà gia đình đã biết. Nếu là người thân mượn tiền, hãy gọi vào số cũ đã lưu hoặc hỏi một câu bí mật trong nhà.'
+        : 'Bạn không nên gọi lại hay nhắn tin vào số vừa gửi tin lạ. Hãy nhờ con cháu cùng kiểm tra và gọi vào số điện thoại cũ đã lưu của người gửi để xác minh. Nếu là người thân mượn tiền, hãy hỏi một câu bí mật trong nhà.';
     }
 
     if (q.includes('công an') || q.includes('156') || q.includes('báo ai')) {
-      return 'Bạn có thể bấm nút "Báo động ngay cho con cháu" ngay bên trên để người nhà hỗ trợ kiểm tra. Ngoài ra, bạn có thể gọi miễn phí tới tổng đài 156 để báo cáo tin nhắn, cuộc gọi có dấu hiệu lừa đảo hoặc đến trực tiếp công an xã, phường gần nhất.';
+      return isSmsMessage
+        ? 'Bạn có thể bấm nút "Báo động ngay cho con cháu" để người nhà hỗ trợ. Với tin nhắn SMS có dấu hiệu lừa đảo, bạn cũng có thể báo miễn phí qua tổng đài 156.'
+        : 'Bạn có thể bấm nút "Báo động ngay cho con cháu" để người nhà cùng kiểm tra nội dung và hướng dẫn bạn bước tiếp theo.';
     }
 
     if (alertLevel === 'NGUY HIỂM CAO') {

@@ -18,6 +18,7 @@ public class NotificationService extends NotificationListenerService {
 
     private static final Set<String> MESSAGE_PACKAGES = new HashSet<>(Arrays.asList(
         "com.facebook.orca",
+        "com.facebook.katana",
         "com.zing.zalo",
         "com.google.android.apps.messaging",
         "com.android.mms",
@@ -40,10 +41,10 @@ public class NotificationService extends NotificationListenerService {
         if (sbn == null) return;
 
         String packageName = sbn.getPackageName();
-        if (TextUtils.isEmpty(packageName) || !isSupportedMessagePackage(packageName)) return;
+        if (TextUtils.isEmpty(packageName)) return;
 
         Notification notification = sbn.getNotification();
-        if (notification == null || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        if (notification == null || !isSupportedMessageNotification(packageName, notification)) return;
 
         Bundle extras = notification.extras;
         if (extras == null) return;
@@ -61,10 +62,15 @@ public class NotificationService extends NotificationListenerService {
         }
     }
 
-    private boolean isSupportedMessagePackage(String packageName) {
+    private boolean isSupportedMessageNotification(String packageName, Notification notification) {
         String normalizedPackage = packageName.toLowerCase(Locale.ROOT);
         for (String bankPackage : EXCLUDED_BANKING_PACKAGES) {
             if (normalizedPackage.contains(bankPackage)) return false;
+        }
+        if ("com.facebook.katana".equals(normalizedPackage)) {
+            Bundle extras = notification.extras;
+            return Notification.CATEGORY_MESSAGE.equals(notification.category) ||
+                (extras != null && extras.getParcelableArray(Notification.EXTRA_MESSAGES) != null);
         }
         return MESSAGE_PACKAGES.contains(normalizedPackage);
     }
