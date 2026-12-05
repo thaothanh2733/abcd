@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const {
   isExcludedBankingNotification,
+  isNotificationSummary,
   handleIncomingNotification
 } = require('../public/notificationBridge');
 
@@ -31,6 +32,26 @@ const {
     false,
     'Ordinary SMS from phone number should NOT be excluded'
   );
+}
+
+{
+  assert.equal(isNotificationSummary('1 cuộc trò chuyện'), true);
+  assert.equal(isNotificationSummary('2 conversations'), true);
+  assert.equal(isNotificationSummary('Bạn ơi, chuyển tiền giúp mình'), false);
+
+  let inquiryCount = 0;
+  global.window = {
+    triggerNotificationInquiry: () => {
+      inquiryCount += 1;
+    }
+  };
+  const result = handleIncomingNotification({
+    packageName: 'com.facebook.orca',
+    title: 'Messenger',
+    content: '1 cuộc trò chuyện'
+  });
+  assert.equal(result.status, 'IGNORED_SUMMARY');
+  assert.equal(inquiryCount, 0, 'Conversation summaries must not enter the scam analyzer');
 }
 
 // 2. Kiểm tra xử lý thông báo với cơ chế bảo vệ

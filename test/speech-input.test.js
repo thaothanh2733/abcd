@@ -36,6 +36,10 @@ class MockSpeechRecognition {
   emitSpeechStart() {
     this.onspeechstart();
   }
+
+  emitSpeechEnd() {
+    this.onspeechend();
+  }
 }
 
 const timers = new Map();
@@ -85,6 +89,7 @@ const context = {
   speechRecognitionSpeechDetected: false,
   speechRecognitionCooldownTimer: null,
   SPEECH_INPUT_REARM_DELAY: 350,
+  SPEECH_INPUT_PAUSE_DELAY: 2500,
   followupRecognition: null,
   followupMicBtn: {
     classList: { remove() {} },
@@ -111,9 +116,14 @@ const isListening = () => buttonClasses.has('is-listening');
 
 clickMic();
 assert.equal(recognitions.length, 1);
-assert.equal(recognitions[0].continuous, false, 'Each tap should create a finite listening session');
+assert.equal(recognitions[0].continuous, true, 'The main mic should keep listening through short pauses');
+recognitions[0].emitSpeechStart();
+recognitions[0].emitSpeechEnd();
+assert.equal([...timers.values()][0].delay, 2500, 'A pause should be allowed before silence stops recognition');
+assert.equal(recognitions[0].stopCalled, undefined, 'Recognition should not stop as soon as speech ends');
 recognitions[0].emitResult('Ngày xưa xưa');
 assert.equal(textInput.value, 'Ngày xưa xưa', 'Transcription should appear while listening');
+assert.equal([...timers.values()][0].delay, 2500, 'The 2.5 second pause should restart after the latest transcript');
 runNextTimer();
 assert.equal(recognitions[0].stopCalled, true, 'Silence should end the recognizer gracefully');
 assert.equal(recognitions[0].abortCalled, undefined, 'Silence should not abort a healthy recognizer');

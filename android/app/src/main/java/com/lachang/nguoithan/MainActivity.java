@@ -3,18 +3,22 @@ package com.lachang.nguoithan;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.media.AudioAttributes;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.ContactsContract;
 import android.provider.Settings;
-import android.speech.RecognitionListener;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.text.TextUtils;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -27,23 +31,36 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import org.json.JSONObject;
 import java.util.ArrayList;
+import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
 
     private static final int REQUEST_PICK_FAMILY_CONTACT = 7401;
     private static final int REQUEST_RECORD_AUDIO_PERMISSION = 7402;
     private static final int REQUEST_NATIVE_SPEECH_PERMISSION = 7403;
+    private static final int REQUEST_NATIVE_SPEECH = 7404;
+    private static final int REQUEST_POST_NOTIFICATIONS_PERMISSION = 7405;
     private static final String APP_HOST = "lachannguoithan-vn.vercel.app";
     private static final String CONTACT_PICKER_SCHEME = "lachan";
+    private static final String POST_NOTIFICATIONS_PROMPTED = "post_notifications_prompted";
     private static MainActivity instance;
+    private static final ArrayList<JSONObject> pendingNotifications = new ArrayList<>();
     private WebView webView;
     private boolean isPickingFamilyContact;
+    private boolean activityResumed;
+    private boolean webPageLoaded;
+    private boolean notificationPermissionRequestInProgress;
     private PermissionRequest pendingAudioPermissionRequest;
     private String pendingNativeSpeechRequestId;
     private String pendingNativeSpeechLanguage;
-    private boolean pendingNativeSpeechInterimResults;
-    private SpeechRecognizer activeSpeechRecognizer;
     private String activeSpeechRequestId;
+    private TextToSpeech textToSpeech;
+    private boolean textToSpeechReady;
+    private String pendingTtsRequestId;
+    private String pendingTtsText;
+    private String activeTtsRequestId;
+    private boolean textToSpeechInitializationComplete;
+    private String textToSpeechInitializationError;
 
     public static MainActivity getInstance() {
         return instance;
@@ -54,6 +71,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         instance = this;
+        handleFullScreenLaunch(getIntent());
+        initializeTextToSpeech();
 
         webView = new WebView(this);
         setContentView(webView);
@@ -67,6 +86,13 @@ public class MainActivity extends AppCompatActivity {
         settings.setUserAgentString(settings.getUserAgentString() + " LaChanAndroidApp/1.0");
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (!isTrustedAppPage()) return;
+                webPageLoaded = true;
+                flushPendingNotifications();
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleNavigation(request.getUrl());
@@ -94,10 +120,170 @@ public class MainActivity extends AppCompatActivity {
         webView.addJavascriptInterface(new AndroidSpeechBridge(), "LaChanSpeech");
 
         // Tải trang web chính thức của Lá Chắn Người Thân
+        queueNotificationIntent(getIntent());
         webView.loadUrl("https://lachannguoithan-vn.vercel.app/");
 
         // Kiểm tra xem đã bật quyền lắng nghe thông báo chưa
         checkNotificationPermission();
+    }
+
+    private void initializeTextToSpeech() {
+        textToSpeech = new TextToSpeech(this, status -> runOnUiThread(() -> {
+            textToSpeechInitializationComplete = true;
+            if (status != TextToSpeech.SUCCESS) {
+                textToSpeechInitializationError = "tts-unavailable";
+                failPendingTts("tts-unavailable");
+                return;
+            }
+
+            int languageStatus = textToSpeech.setLanguage(Locale.forLanguageTag("vi-VN"));
+            if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                textToSpeechInitializationError = "vietnamese-voice-unavailable";
+                failPendingTts("vietnamese-voice-unavailable");
+                return;
+            }
+
+            textToSpeech.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build());
+            textToSpeech.setSpeechRate(0.9f);
+            textToSpeech.setPitch(1.05f);
+            textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override
+                public void onStart(String utteranceId) {
+                    dispatchNativeTtsEvent(utteranceId, "start", "");
+                }
+
+                @Override
+                public void onDone(String utteranceId) {
+                    if (TextUtils.equals(activeTtsRequestId, utteranceId)) {
+                        activeTtsRequestId = null;
+                    }
+                    dispatchNativeTtsEvent(utteranceId, "end", "");
+                }
+
+                @Override
+                public void onError(String utteranceId) {
+                    if (TextUtils.equals(activeTtsRequestId, utteranceId)) {
+                        activeTtsRequestId = null;
+                    }
+                    dispatchNativeTtsEvent(utteranceId, "error", "tts-playback-failed");
+                }
+            });
+            textToSpeechReady = true;
+
+            if (!TextUtils.isEmpty(pendingTtsRequestId)) {
+                String requestId = pendingTtsRequestId;
+                String text = pendingTtsText;
+                pendingTtsRequestId = null;
+                pendingTtsText = null;
+                startNativeTextToSpeech(requestId, text);
+            }
+        }));
+    }
+
+    private void startNativeTextToSpeech(String requestId, String text) {
+        if (!isTrustedAppPage() || TextUtils.isEmpty(requestId) || TextUtils.isEmpty(text)) return;
+        if (!textToSpeechReady || textToSpeech == null) {
+            if (textToSpeechInitializationComplete) {
+                dispatchNativeTtsEvent(
+                    requestId,
+                    "error",
+                    TextUtils.isEmpty(textToSpeechInitializationError)
+                        ? "tts-unavailable"
+                        : textToSpeechInitializationError
+                );
+                return;
+            }
+            pendingTtsRequestId = requestId;
+            pendingTtsText = text;
+            return;
+        }
+
+        textToSpeech.stop();
+        activeTtsRequestId = requestId;
+        int result = textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, requestId);
+        if (result == TextToSpeech.ERROR) {
+            activeTtsRequestId = null;
+            dispatchNativeTtsEvent(requestId, "error", "tts-playback-failed");
+        }
+    }
+
+    private void stopNativeTextToSpeech(String requestId) {
+        if (TextUtils.equals(pendingTtsRequestId, requestId)) {
+            pendingTtsRequestId = null;
+            pendingTtsText = null;
+        }
+        if (!TextUtils.equals(activeTtsRequestId, requestId)) return;
+        activeTtsRequestId = null;
+        if (textToSpeech != null) textToSpeech.stop();
+    }
+
+    private void failPendingTts(String error) {
+        if (TextUtils.isEmpty(pendingTtsRequestId)) return;
+        String requestId = pendingTtsRequestId;
+        pendingTtsRequestId = null;
+        pendingTtsText = null;
+        dispatchNativeTtsEvent(requestId, "error", error);
+    }
+
+    private void dispatchNativeTtsEvent(String requestId, String eventName, String error) {
+        if (webView == null || !webPageLoaded || !isTrustedAppPage()) return;
+        String script = "if (typeof window.onLaChanNativeTtsEvent === 'function') { window."
+            + "onLaChanNativeTtsEvent("
+            + JSONObject.quote(requestId) + ","
+            + JSONObject.quote(eventName) + ","
+            + JSONObject.quote(error) + "); }";
+        runOnUiThread(() -> webView.evaluateJavascript(script, null));
+    }
+
+    private void handleFullScreenLaunch(Intent intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            boolean fullscreen = intent != null &&
+                intent.getBooleanExtra(MessageAlertNotifier.EXTRA_FULLSCREEN, false);
+            setShowWhenLocked(fullscreen);
+            setTurnScreenOn(fullscreen);
+        }
+    }
+
+    private void queueNotificationIntent(Intent intent) {
+        if (intent == null || !intent.hasExtra(MessageAlertNotifier.EXTRA_CONTENT)) return;
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("title", intent.getStringExtra(MessageAlertNotifier.EXTRA_SENDER));
+            payload.put("content", intent.getStringExtra(MessageAlertNotifier.EXTRA_CONTENT));
+            payload.put("packageName", intent.getStringExtra(MessageAlertNotifier.EXTRA_PACKAGE));
+        } catch (Exception error) {
+            error.printStackTrace();
+            return;
+        }
+
+        synchronized (pendingNotifications) {
+            pendingNotifications.add(payload);
+        }
+        intent.removeExtra(MessageAlertNotifier.EXTRA_CONTENT);
+        if (webPageLoaded) flushPendingNotifications();
+    }
+
+    private void flushPendingNotifications() {
+        if (!webPageLoaded || webView == null) return;
+        ArrayList<JSONObject> notificationsToDeliver;
+        synchronized (pendingNotifications) {
+            notificationsToDeliver = new ArrayList<>(pendingNotifications);
+            pendingNotifications.clear();
+        }
+        for (JSONObject payload : notificationsToDeliver) {
+            deliverNotificationToWeb(payload);
+        }
+    }
+
+    private void deliverNotificationToWeb(JSONObject payload) {
+        if (webView == null || !webPageLoaded || !isTrustedAppPage()) return;
+        String script = "if (typeof window.onReceiveAppNotification === 'function') { window."
+            + "onReceiveAppNotification(" + payload.toString() + "); }";
+        runOnUiThread(() -> webView.evaluateJavascript(script, null));
     }
 
     private void handleWebAudioPermissionRequest(PermissionRequest request) {
@@ -137,19 +323,22 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_POST_NOTIFICATIONS_PERMISSION) {
+            notificationPermissionRequestInProgress = false;
+            return;
+        }
+
         if (requestCode == REQUEST_NATIVE_SPEECH_PERMISSION) {
             String requestId = pendingNativeSpeechRequestId;
             String language = pendingNativeSpeechLanguage;
-            boolean interimResults = pendingNativeSpeechInterimResults;
             pendingNativeSpeechRequestId = null;
             pendingNativeSpeechLanguage = null;
-            pendingNativeSpeechInterimResults = false;
             if (TextUtils.isEmpty(requestId) || !isTrustedAppPage()) return;
 
             boolean granted = grantResults.length > 0 &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED;
             if (granted) {
-                startNativeSpeechRecognition(requestId, language, interimResults);
+                launchNativeSpeechRecognizer(requestId, language);
             } else {
                 finishNativeSpeechRequest(requestId, "not-allowed");
             }
@@ -178,7 +367,7 @@ public class MainActivity extends AppCompatActivity {
             (uri.getPort() == -1 || uri.getPort() == 443);
     }
 
-    private void startNativeSpeechRequest(String requestId, String language, boolean interimResults) {
+    private void startNativeSpeechRequest(String requestId, String language) {
         if (!isTrustedAppPage() || TextUtils.isEmpty(requestId)) return;
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -188,7 +377,6 @@ public class MainActivity extends AppCompatActivity {
             }
             pendingNativeSpeechRequestId = requestId;
             pendingNativeSpeechLanguage = language;
-            pendingNativeSpeechInterimResults = interimResults;
             requestPermissions(
                 new String[] { Manifest.permission.RECORD_AUDIO },
                 REQUEST_NATIVE_SPEECH_PERMISSION
@@ -196,111 +384,29 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        startNativeSpeechRecognition(requestId, language, interimResults);
+        launchNativeSpeechRecognizer(requestId, language);
     }
 
-    private void startNativeSpeechRecognition(String requestId, String language, boolean interimResults) {
+    private void launchNativeSpeechRecognizer(String requestId, String language) {
         if (!isTrustedAppPage() || TextUtils.isEmpty(requestId)) return;
-        abortNativeSpeechRecognition(activeSpeechRequestId);
-
-        final SpeechRecognizer recognizer;
-        try {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-        } catch (IllegalArgumentException | IllegalStateException | SecurityException error) {
-            finishNativeSpeechRequest(requestId, "service-not-allowed");
+        if (activeSpeechRequestId != null) {
+            finishNativeSpeechRequest(requestId, "aborted");
             return;
         }
-
-        activeSpeechRecognizer = recognizer;
         activeSpeechRequestId = requestId;
-        recognizer.setRecognitionListener(new RecognitionListener() {
-            @Override
-            public void onReadyForSpeech(Bundle params) {
-                dispatchNativeSpeechEvent(requestId, "start", "");
-            }
-
-            @Override
-            public void onBeginningOfSpeech() {
-                dispatchNativeSpeechEvent(requestId, "speechstart", "");
-            }
-
-            @Override
-            public void onEndOfSpeech() {
-                dispatchNativeSpeechEvent(requestId, "speechend", "");
-            }
-
-            @Override
-            public void onResults(Bundle results) {
-                if (!dispatchNativeSpeechResult(requestId, results, "result")) {
-                    finishNativeSpeechRequest(requestId, "no-match");
-                } else {
-                    dispatchNativeSpeechEvent(requestId, "end", "");
-                }
-                finishActiveNativeSpeech(requestId, recognizer);
-            }
-
-            @Override
-            public void onPartialResults(Bundle partialResults) {
-                if (interimResults) {
-                    dispatchNativeSpeechResult(requestId, partialResults, "partial");
-                }
-            }
-
-            @Override
-            public void onError(int error) {
-                finishNativeSpeechRequest(requestId, mapSpeechRecognizerError(error));
-                finishActiveNativeSpeech(requestId, recognizer);
-            }
-
-            @Override public void onRmsChanged(float rmsdB) {}
-            @Override public void onBufferReceived(byte[] buffer) {}
-            @Override public void onEvent(int eventType, Bundle params) {}
-        });
-
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, TextUtils.isEmpty(language) ? "vi-VN" : language);
-        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, interimResults);
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Hãy nói nội dung cần nhập");
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500);
         try {
-            recognizer.startListening(intent);
-        } catch (IllegalArgumentException | IllegalStateException | SecurityException error) {
-            finishNativeSpeechRequest(requestId, error instanceof SecurityException
-                ? "not-allowed"
-                : "service-not-allowed");
-            finishActiveNativeSpeech(requestId, recognizer);
-        }
-    }
-
-    private boolean dispatchNativeSpeechResult(String requestId, Bundle results, String eventName) {
-        ArrayList<String> matches = results == null
-            ? null
-            : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        if (matches == null || matches.isEmpty() || TextUtils.isEmpty(matches.get(0))) {
-            return false;
-        }
-        dispatchNativeSpeechEvent(requestId, eventName, matches.get(0));
-        return true;
-    }
-
-    private String mapSpeechRecognizerError(int error) {
-        switch (error) {
-            case SpeechRecognizer.ERROR_NO_MATCH:
-                return "no-match";
-            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
-                return "no-speech";
-            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
-                return "not-allowed";
-            case SpeechRecognizer.ERROR_NETWORK:
-            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
-                return "network";
-            case SpeechRecognizer.ERROR_AUDIO:
-                return "audio-capture";
-            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
-            case SpeechRecognizer.ERROR_CLIENT:
-                return "aborted";
-            default:
-                return "service-not-allowed";
+            startActivityForResult(intent, REQUEST_NATIVE_SPEECH);
+            dispatchNativeSpeechEvent(requestId, "start", "");
+        } catch (ActivityNotFoundException error) {
+            activeSpeechRequestId = null;
+            finishNativeSpeechRequest(requestId, "service-not-allowed");
         }
     }
 
@@ -319,48 +425,31 @@ public class MainActivity extends AppCompatActivity {
         webView.evaluateJavascript(script, null);
     }
 
-    private void finishActiveNativeSpeech(String requestId, SpeechRecognizer recognizer) {
-        if (!requestId.equals(activeSpeechRequestId) || activeSpeechRecognizer != recognizer) return;
-        activeSpeechRequestId = null;
-        activeSpeechRecognizer = null;
-        recognizer.destroy();
-    }
-
     private void stopNativeSpeechRecognition(String requestId) {
         if (requestId != null && requestId.equals(pendingNativeSpeechRequestId)) {
             pendingNativeSpeechRequestId = null;
             pendingNativeSpeechLanguage = null;
-            pendingNativeSpeechInterimResults = false;
             return;
         }
-        if (requestId == null || !requestId.equals(activeSpeechRequestId) || activeSpeechRecognizer == null) return;
-        try {
-            activeSpeechRecognizer.stopListening();
-        } catch (IllegalStateException error) {
-            finishNativeSpeechRequest(requestId, "aborted");
-            finishActiveNativeSpeech(requestId, activeSpeechRecognizer);
-        }
+        if (requestId == null || !requestId.equals(activeSpeechRequestId)) return;
+        finishActivity(REQUEST_NATIVE_SPEECH);
     }
 
     private void abortNativeSpeechRecognition(String requestId) {
         if (requestId != null && requestId.equals(pendingNativeSpeechRequestId)) {
             pendingNativeSpeechRequestId = null;
             pendingNativeSpeechLanguage = null;
-            pendingNativeSpeechInterimResults = false;
             return;
         }
-        if (requestId == null || !requestId.equals(activeSpeechRequestId) || activeSpeechRecognizer == null) return;
-        SpeechRecognizer recognizer = activeSpeechRecognizer;
+        if (requestId == null || !requestId.equals(activeSpeechRequestId)) return;
         activeSpeechRequestId = null;
-        activeSpeechRecognizer = null;
-        recognizer.cancel();
-        recognizer.destroy();
+        finishActivity(REQUEST_NATIVE_SPEECH);
     }
 
-    private final class AndroidSpeechBridge {
+    public final class AndroidSpeechBridge {
         @JavascriptInterface
         public void startRecognition(String requestId, String language, boolean interimResults) {
-            runOnUiThread(() -> startNativeSpeechRequest(requestId, language, interimResults));
+            runOnUiThread(() -> startNativeSpeechRequest(requestId, language));
         }
 
         @JavascriptInterface
@@ -372,20 +461,116 @@ public class MainActivity extends AppCompatActivity {
         public void abortRecognition(String requestId) {
             runOnUiThread(() -> abortNativeSpeechRecognition(requestId));
         }
+
+        @JavascriptInterface
+        public void speakText(String requestId, String text) {
+            runOnUiThread(() -> startNativeTextToSpeech(requestId, text));
+        }
+
+        @JavascriptInterface
+        public void stopText(String requestId) {
+            runOnUiThread(() -> stopNativeTextToSpeech(requestId));
+        }
+
+        @JavascriptInterface
+        public String getNotificationPresentationMode() {
+            return MessageAlertNotifier.getPresentationMode(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void setNotificationPresentationMode(String mode) {
+            MessageAlertNotifier.setPresentationMode(MainActivity.this, mode);
+        }
+
+        @JavascriptInterface
+        public boolean hasNotificationAccess() {
+            return isNotificationServiceEnabled();
+        }
+
+        @JavascriptInterface
+        public boolean hasNotificationDisplayPermission() {
+            return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        }
+
+        @JavascriptInterface
+        public boolean canUseFullScreenIntent() {
+            if (Build.VERSION.SDK_INT < 34) return true;
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            return manager != null && manager.canUseFullScreenIntent();
+        }
+
+        @JavascriptInterface
+        public void openFullScreenIntentSettings() {
+            if (Build.VERSION.SDK_INT < 34) return;
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                    .setData(Uri.parse("package:" + getPackageName()));
+                startActivity(intent);
+            });
+        }
+
+        @JavascriptInterface
+        public void openNotificationAccessSettings() {
+            runOnUiThread(MainActivity.this::openNotificationAccessSettings);
+        }
+
+        @JavascriptInterface
+        public void openAppNotificationSettings() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                startActivity(intent);
+            });
+        }
     }
 
     private void checkNotificationPermission() {
-        if (!isNotificationServiceEnabled()) {
+        if (!isNotificationServiceEnabled() &&
+            !getPreferences(Context.MODE_PRIVATE).getBoolean("notification_access_prompt_shown", false)) {
+            getPreferences(Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("notification_access_prompt_shown", true)
+                .apply();
             new AlertDialog.Builder(this)
-                .setTitle("🛡️ BẢO VỆ NGƯỜI CAO TUỔI")
-                .setMessage("Để ứng dụng tự động nhận diện tin nhắn lừa đảo và phát giọng nói hỏi ý kiến bác/cô/chú, vui lòng bật quyền 'Truy cập thông báo' cho ứng dụng Lá Chắn.")
-                .setPositiveButton("Bật ngay", (dialog, which) -> {
-                    Intent intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
-                    startActivity(intent);
+                .setTitle("Nhận tin nhắn mới")
+                .setMessage(
+                    "Để Lá Chắn nhận tin nhắn mới khi bạn đang ở ứng dụng khác, hãy bật quyền Truy cập thông báo. " +
+                    "Ứng dụng sẽ đọc nội dung hiện trong thông báo và hỏi bạn trước khi kiểm tra. " +
+                    "Bạn có thể chọn “Để sau” và vẫn kiểm tra bằng cách dán tin hoặc chụp ảnh. " +
+                    "Nếu Android báo cài đặt bị vô hiệu hóa: mở Thông tin ứng dụng > ⋮ > " +
+                    "Cho phép cài đặt bị hạn chế, rồi thử lại."
+                )
+                .setPositiveButton("Mở cài đặt", (dialog, which) -> {
+                    openNotificationAccessSettings();
                 })
                 .setNegativeButton("Để sau", null)
                 .show();
         }
+    }
+
+    private void requestNotificationDisplayPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            !isNotificationServiceEnabled() ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ||
+            getPreferences(Context.MODE_PRIVATE).getBoolean(POST_NOTIFICATIONS_PROMPTED, false) ||
+            notificationPermissionRequestInProgress) {
+            return;
+        }
+
+        getPreferences(Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(POST_NOTIFICATIONS_PROMPTED, true)
+            .apply();
+        notificationPermissionRequestInProgress = true;
+        requestPermissions(
+            new String[] { Manifest.permission.POST_NOTIFICATIONS },
+            REQUEST_POST_NOTIFICATIONS_PERMISSION
+        );
+    }
+
+    private void openNotificationAccessSettings() {
+        startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
     }
 
     private boolean isNotificationServiceEnabled() {
@@ -444,6 +629,24 @@ public class MainActivity extends AppCompatActivity {
     @SuppressWarnings("deprecation")
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_NATIVE_SPEECH) {
+            String requestId = activeSpeechRequestId;
+            activeSpeechRequestId = null;
+            if (TextUtils.isEmpty(requestId) || !isTrustedAppPage()) return;
+            if (resultCode != RESULT_OK || data == null) {
+                finishNativeSpeechRequest(requestId, "no-speech");
+                return;
+            }
+
+            ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (matches == null || matches.isEmpty() || TextUtils.isEmpty(matches.get(0))) {
+                finishNativeSpeechRequest(requestId, "no-match");
+            } else {
+                dispatchNativeSpeechEvent(requestId, "result", matches.get(0));
+                dispatchNativeSpeechEvent(requestId, "end", "");
+            }
+            return;
+        }
         if (requestCode != REQUEST_PICK_FAMILY_CONTACT) return;
         isPickingFamilyContact = false;
 
@@ -499,31 +702,53 @@ public class MainActivity extends AppCompatActivity {
     /**
      * Bắn thông báo an toàn từ Android Service vào giao diện Web Lá Chắn
      */
-    public static void dispatchNotificationToWeb(String title, String content, String packageName) {
-        if (instance != null && instance.webView != null) {
-            instance.runOnUiThread(() -> {
-                try {
-                    JSONObject json = new JSONObject();
-                    json.put("title", title);
-                    json.put("content", content);
-                    json.put("packageName", packageName);
+    public static boolean dispatchNotificationToWeb(String title, String content, String packageName) {
+        MainActivity activity = instance;
+        if (activity == null || !activity.activityResumed || activity.webView == null) return false;
 
-                    String script = String.format("if (typeof window.onReceiveAppNotification === 'function') { window.onReceiveAppNotification(%s); }", json.toString());
-                    instance.webView.evaluateJavascript(script, null);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-            });
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("title", title);
+            payload.put("content", content);
+            payload.put("packageName", packageName);
+        } catch (Exception error) {
+            error.printStackTrace();
+            return false;
+        }
+
+        activity.runOnUiThread(() -> activity.enqueueNotificationPayload(payload));
+        return true;
+    }
+
+    private void enqueueNotificationPayload(JSONObject payload) {
+        if (webPageLoaded) {
+            deliverNotificationToWeb(payload);
+            return;
+        }
+        synchronized (pendingNotifications) {
+            pendingNotifications.add(payload);
         }
     }
 
     @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed(); // NOSONAR
-        }
+    protected void onResume() {
+        super.onResume();
+        activityResumed = true;
+        requestNotificationDisplayPermissionIfNeeded();
+    }
+
+    @Override
+    protected void onPause() {
+        activityResumed = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleFullScreenLaunch(intent);
+        queueNotificationIntent(intent);
     }
 
     @Override
@@ -533,8 +758,24 @@ public class MainActivity extends AppCompatActivity {
             pendingAudioPermissionRequest = null;
         }
         abortNativeSpeechRecognition(activeSpeechRequestId);
+        if (textToSpeech != null) {
+            textToSpeech.stop();
+            textToSpeech.shutdown();
+            textToSpeech = null;
+        }
         if (webView != null) webView.removeJavascriptInterface("LaChanSpeech");
+        webPageLoaded = false;
+        activityResumed = false;
         if (instance == this) instance = null;
         super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed(); // NOSONAR
+        }
     }
 }

@@ -50,6 +50,19 @@ function isExcludedBankingNotification(packageName, title) {
   return false;
 }
 
+function isNotificationSummary(content) {
+  const normalized = String(content || '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return /^(?:\d+\s+)?(?:cuoc tro chuyen|cuoc hoi thoai|tin nhan moi|new messages?|new conversations?|conversations?)$/.test(normalized);
+}
+
 /**
  * Xử lý thông báo đến từ Android NotificationListenerService
  */
@@ -60,6 +73,10 @@ function handleIncomingNotification(payload) {
   if (isExcludedBankingNotification(packageName, title)) {
     console.log('🛡️ [Lá Chắn] Bỏ qua thông báo ngân hàng chính thức để bảo mật thông tin tài chính.');
     return { status: 'IGNORED_BANKING', reason: 'Thông báo ngân hàng được bảo mật riêng tư' };
+  }
+
+  if (isNotificationSummary(content)) {
+    return { status: 'IGNORED_SUMMARY', reason: 'Đây là thông báo tổng hợp, không phải nội dung tin nhắn' };
   }
 
   // 2. Bỏ qua nếu nội dung quá ngắn
@@ -101,6 +118,7 @@ if (typeof module !== 'undefined' && module.exports) {
     EXCLUDED_BANKING_PACKAGES,
     EXCLUDED_BANKING_TITLES,
     isExcludedBankingNotification,
+    isNotificationSummary,
     handleIncomingNotification
   };
 }

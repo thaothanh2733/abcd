@@ -17,6 +17,8 @@ let currentAudioFallback = null;
 let audioQueue = [];
 let audioQueueIndex = 0;
 let audioPlaybackToken = 0;
+let nativeTtsRequestSequence = 0;
+let activeNativeTtsRequestId = null;
 let speechStartTimer = null;
 let isSpeechActive = false;
 let activeSpeechButton = null;
@@ -35,6 +37,7 @@ let speechRecognitionHadResult = false;
 let speechRecognitionSpeechDetected = false;
 let speechRecognitionCooldownTimer = null;
 const SPEECH_INPUT_REARM_DELAY = 350;
+const SPEECH_INPUT_PAUSE_DELAY = 2500;
 let followupRecognition = null;
 let followupRequestSequence = 0;
 let followupRequestInProgress = false;
@@ -128,6 +131,7 @@ const speechInputBtn = document.getElementById('speechInputBtn');
 const speechInputStatus = document.getElementById('speechInputStatus');
 const smsDemoBtn = document.getElementById('smsDemoBtn');
 const smsDemoDialog = document.getElementById('smsDemoDialog');
+const smsDemoDescription = document.getElementById('smsDemoDescription');
 const smsDemoAcceptBtn = document.getElementById('smsDemoAcceptBtn');
 const smsDemoDismissBtn = document.getElementById('smsDemoDismissBtn');
 const smsDemoMicStatus = document.getElementById('smsDemoMicStatus');
@@ -144,6 +148,9 @@ const sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
 const sidebarBackdrop = document.getElementById('sidebarBackdrop');
 const newCheckBtn = document.getElementById('newCheckBtn');
 const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+const notificationPresentationMode = document.getElementById('notificationPresentationMode');
+const notificationAccessBtn = document.getElementById('notificationAccessBtn');
+const notificationSettingsStatus = document.getElementById('notificationSettingsStatus');
 const MIN_FONT_SIZE = 15;
 const MAX_FONT_SIZE = 31;
 let currentFontSize = 19;
@@ -1029,6 +1036,12 @@ function getSpeechButtonDefaultLabel(button) {
 function toggleSpeech(button = ttsBtn) {
   if (isSpeechActive) {
     const controlButton = activeSpeechButton || button;
+    if (activeNativeTtsRequestId) {
+      stopSpeaking();
+      setSpeechPlaybackStatus(controlButton, 'Đã dừng đọc. Bấm để nghe lại.');
+      return;
+    }
+
     if (isSpeechPaused) {
       if (currentAudio) {
         const playback = currentAudio.play();
@@ -1121,6 +1134,11 @@ function speakResult() {
 }
 
 function speakStaticText(text, onEnd, controlButton = ttsBtn) {
+  if (hasNativeSpeechOutput()) {
+    speakText(text, onEnd, controlButton);
+    return;
+  }
+
   if (isMobileSpeechEnvironment() && hasSpeechSynthesisSupport()) {
     if (speakText(text, onEnd, controlButton)) return;
   }
@@ -1249,6 +1267,25 @@ function setSpeechPlaybackStatus(controlButton, message) {
 }
 
 function speakText(text, onEnd, controlButton = ttsBtn) {
+  if (hasNativeSpeechOutput()) {
+    stopSpeaking();
+    const requestId = `tts-${++nativeTtsRequestSequence}`;
+    activeNativeTtsRequestId = requestId;
+    activeSpeechButton = controlButton;
+    currentSpeechOnEnd = onEnd;
+    isSpeechActive = true;
+    isSpeechPaused = false;
+    setSpeechPlaybackStatus(controlButton, '');
+    controlButton.textContent = '⏹️ DỪNG ĐỌC';
+
+    try {
+      window.LaChanSpeech.speakText(requestId, text);
+    } catch (error) {
+      finishNativeTextToSpeech(requestId, 'tts-playback-failed');
+    }
+    return true;
+  }
+
   if (!hasSpeechSynthesisSupport()) {
     controlButton.textContent = getSpeechButtonDefaultLabel(controlButton);
     setSpeechPlaybackStatus(controlButton, 'Trình duyệt này chưa hỗ trợ đọc giọng nói trên thiết bị.');
@@ -1346,6 +1383,46 @@ function speakText(text, onEnd, controlButton = ttsBtn) {
   return true;
 }
 
+function hasNativeSpeechOutput() {
+  return Boolean(window.LaChanSpeech &&
+    typeof window.LaChanSpeech.speakText === 'function' &&
+    typeof window.LaChanSpeech.stopText === 'function');
+}
+
+function finishNativeTextToSpeech(requestId, error = '') {
+  if (activeNativeTtsRequestId !== requestId) return;
+  const controlButton = activeSpeechButton || ttsBtn;
+  const onEnd = currentSpeechOnEnd;
+  activeNativeTtsRequestId = null;
+  currentSpeechOnEnd = null;
+  resetSpeechState(controlButton);
+
+  if (error === 'vietnamese-voice-unavailable') {
+    setSpeechPlaybackStatus(controlButton, 'Điện thoại chưa có giọng đọc tiếng Việt. Hãy cài giọng tiếng Việt trong phần cài đặt chuyển văn bản thành giọng nói.');
+  } else if (error) {
+    setSpeechPlaybackStatus(controlButton, 'Không phát được âm thanh. Hãy tăng âm lượng phương tiện rồi thử lại.');
+  } else {
+    setSpeechPlaybackStatus(controlButton, '');
+    if (onEnd) onEnd();
+  }
+  activeSpeechButton = null;
+}
+
+window.onLaChanNativeTtsEvent = function (requestId, eventName, error) {
+  if (activeNativeTtsRequestId !== requestId) return;
+  if (eventName === 'start') {
+    if (activeSpeechButton) activeSpeechButton.classList.add('speaking');
+    return;
+  }
+  if (eventName === 'end') {
+    finishNativeTextToSpeech(requestId);
+    return;
+  }
+  if (eventName === 'error') {
+    finishNativeTextToSpeech(requestId, error || 'tts-playback-failed');
+  }
+};
+
 function resetSpeechState(controlButton = activeSpeechButton || ttsBtn) {
   isSpeechActive = false;
   isSpeechPaused = false;
@@ -1355,6 +1432,16 @@ function resetSpeechState(controlButton = activeSpeechButton || ttsBtn) {
 
 function stopSpeaking() {
   const controlButton = activeSpeechButton;
+  const nativeRequestId = activeNativeTtsRequestId;
+  activeNativeTtsRequestId = null;
+  if (nativeRequestId && window.LaChanSpeech &&
+      typeof window.LaChanSpeech.stopText === 'function') {
+    try {
+      window.LaChanSpeech.stopText(nativeRequestId);
+    } catch (error) {
+      console.error('Không thể dừng giọng đọc trên Android:', error);
+    }
+  }
   const hasActiveUtterance = currentUtterance !== null;
   audioPlaybackToken += 1;
   currentAudioFallback = null;
@@ -1753,7 +1840,7 @@ function scheduleSpeechInputSilenceTimer(recognition, timeoutOverride) {
   if (speechRecognitionSilenceTimer) {
     window.clearTimeout(speechRecognitionSilenceTimer);
   }
-  const idleLimit = timeoutOverride || (speechRecognitionHadResult ? 4500 : 12000);
+  const idleLimit = timeoutOverride || (speechRecognitionHadResult ? SPEECH_INPUT_PAUSE_DELAY : 12000);
   speechRecognitionSilenceTimer = window.setTimeout(() => {
     if (speechRecognition !== recognition) return;
     if (!speechRecognitionHadResult && !speechRecognitionSpeechDetected && !speechRecognitionError) {
@@ -1778,7 +1865,7 @@ function startSpeechInputSession(previousText = '') {
     return;
   }
 
-  recognition.continuous = false;
+  recognition.continuous = true;
   speechRecognitionEngine = recognition;
   speechRecognition = recognition;
  speechRecognitionError = null;
@@ -1787,7 +1874,7 @@ function startSpeechInputSession(previousText = '') {
  setListeningState(true);
  speechInputStatus.textContent = previousText
    ? 'Đang nghe tiếp. Nội dung bạn nói sẽ được nối vào ô nhập.'
-   : 'Đang nghe. Nói một lượt ngắn; micro sẽ tự dừng khi bạn ngừng nói.';
+   : 'Đang nghe. Micro sẽ đợi khoảng 2,5 giây im lặng rồi mới tự dừng.';
 
  recognition.onresult = (event) => {
    if (speechRecognition !== recognition) return;
@@ -1800,7 +1887,7 @@ function startSpeechInputSession(previousText = '') {
    speechRecognitionResult = [previousText, currentTranscript].filter(Boolean).join(' ');
    textInput.value = speechRecognitionResult;
    updateCharCount();
-   scheduleSpeechInputSilenceTimer(recognition);
+   scheduleSpeechInputSilenceTimer(recognition, SPEECH_INPUT_PAUSE_DELAY);
  };
 
  recognition.onstart = () => {
@@ -1825,7 +1912,7 @@ function startSpeechInputSession(previousText = '') {
  recognition.onspeechend = () => {
    if (speechRecognition !== recognition) return;
    speechInputStatus.textContent = 'Đã ngừng nói, đang hoàn tất nhận dạng...';
-   scheduleSpeechInputSilenceTimer(recognition, 2500);
+   scheduleSpeechInputSilenceTimer(recognition, SPEECH_INPUT_PAUSE_DELAY);
  };
 
  recognition.onnomatch = () => {
@@ -2188,6 +2275,8 @@ window.triggerNotificationInquiry = function ({ sender = 'Người gửi lạ', 
 
   const titleEl = document.getElementById('smsDemoTitle');
   if (titleEl) titleEl.textContent = `Tin nhắn từ: ${sender}`;
+  smsDemoDescription.textContent =
+    'Nội dung được lấy từ thông báo trên điện thoại. Chỉ gửi để phân tích nếu bạn chọn “Kiểm tra”.';
 
   const questionEl = document.getElementById('smsDemoQuestion');
   const questionText = `Bạn vừa nhận được tin nhắn từ ${sender}. Bạn có muốn kiểm tra không? Nếu có, hãy nói CÓ. Nếu không, hãy nói KHÔNG.`;
@@ -2227,6 +2316,7 @@ smsDemoBtn.addEventListener('click', () => {
   cancelSmsVoiceFlow();
   cancelSpeechInput();
   stopSpeaking();
+  smsDemoDescription.textContent = 'Đây là tin nhắn minh họa. Bạn có thể chọn kiểm tra hoặc bỏ qua.';
   beginSmsVoiceFlow('initial');
   smsDemoDialog.showModal();
   speakSmsPrompt(SMS_DEMO_QUESTION, 'initial', smsVoiceFlowToken);
@@ -2422,6 +2512,113 @@ function closeMobileSidebar() {
   sidebarMenuBtn.setAttribute('aria-label', 'Mở lịch sử kiểm tra');
 }
 
+function updateNotificationSettingsStatus() {
+  const bridge = window.LaChanSpeech;
+  if (!bridge || typeof bridge.hasNotificationAccess !== 'function') {
+    notificationSettingsStatus.textContent =
+      'Để nhận tin nhắn khi bạn đang ở ứng dụng khác, hãy dùng app Android và bật quyền nhận thông báo.';
+    notificationAccessBtn.textContent = 'Chỉ dùng được trong app Android';
+    return;
+  }
+
+  const hasAccess = bridge.hasNotificationAccess();
+  const hasDisplayPermission = typeof bridge.hasNotificationDisplayPermission !== 'function' ||
+    bridge.hasNotificationDisplayPermission();
+  if (!hasAccess) {
+    notificationSettingsStatus.textContent =
+      'Bạn chưa bật quyền Truy cập thông báo. Bật quyền này để Lá Chắn nhận tin nhắn mới.';
+    notificationAccessBtn.textContent = 'Mở cài đặt quyền nhận tin';
+    return;
+  }
+  if (!hasDisplayPermission) {
+    notificationSettingsStatus.textContent =
+      'Bạn đã bật quyền nhận tin, nhưng Android chưa cho phép Lá Chắn hiện thông báo.';
+    notificationAccessBtn.textContent = 'Mở cài đặt thông báo';
+    return;
+  }
+  if (notificationPresentationMode.value === 'fullscreen' &&
+      typeof bridge.canUseFullScreenIntent === 'function' &&
+      !bridge.canUseFullScreenIntent()) {
+    notificationSettingsStatus.textContent =
+      'Android chưa cho phép mở toàn màn hình; Lá Chắn sẽ dùng thông báo nhỏ thay thế.';
+    notificationAccessBtn.textContent = 'Mở cài đặt toàn màn hình';
+    return;
+  }
+
+  notificationSettingsStatus.textContent = notificationPresentationMode.value === 'fullscreen'
+    ? 'Đã bật quyền nhận tin. Khi bạn rời app, cảnh báo sẽ mở toàn màn hình nếu Android cho phép.'
+    : 'Đã bật quyền nhận tin. Khi bạn rời app, Lá Chắn sẽ hiện thông báo nhỏ.';
+  notificationAccessBtn.textContent = 'Quản lý quyền nhận tin';
+}
+
+function initializeNotificationSettings() {
+  let mode = 'notification';
+  const bridge = window.LaChanSpeech;
+  try {
+    if (bridge && typeof bridge.getNotificationPresentationMode === 'function') {
+      mode = bridge.getNotificationPresentationMode();
+    } else {
+      mode = window.localStorage.getItem('laChanNotificationPresentationMode') || mode;
+    }
+  } catch (error) {
+    notificationSettingsStatus.textContent = 'Không đọc được lựa chọn cảnh báo trên thiết bị này.';
+    console.error('Không thể tải cài đặt cảnh báo thông báo:', error);
+  }
+  notificationPresentationMode.value = mode === 'fullscreen' ? 'fullscreen' : 'notification';
+  updateNotificationSettingsStatus();
+}
+
+notificationPresentationMode.addEventListener('change', () => {
+  const mode = notificationPresentationMode.value === 'fullscreen' ? 'fullscreen' : 'notification';
+  const bridge = window.LaChanSpeech;
+  try {
+    window.localStorage.setItem('laChanNotificationPresentationMode', mode);
+  } catch (error) {
+    notificationSettingsStatus.textContent = 'Không lưu được lựa chọn trên thiết bị này.';
+    console.error('Không thể lưu cài đặt cảnh báo thông báo:', error);
+    return;
+  }
+  if (bridge && typeof bridge.setNotificationPresentationMode === 'function') {
+    bridge.setNotificationPresentationMode(mode);
+  }
+  updateNotificationSettingsStatus();
+});
+
+notificationAccessBtn.addEventListener('click', () => {
+  const bridge = window.LaChanSpeech;
+  if (!bridge || typeof bridge.hasNotificationAccess !== 'function') {
+    notificationSettingsStatus.textContent =
+      'Cài đặt nhận tin tự động chỉ có trong app Android Lá Chắn.';
+    return;
+  }
+
+  if (notificationPresentationMode.value === 'fullscreen' &&
+      typeof bridge.canUseFullScreenIntent === 'function' &&
+      !bridge.canUseFullScreenIntent()) {
+    if (typeof bridge.openFullScreenIntentSettings === 'function') {
+      bridge.openFullScreenIntentSettings();
+    }
+    return;
+  }
+
+  if (bridge.hasNotificationAccess() &&
+      typeof bridge.hasNotificationDisplayPermission === 'function' &&
+      !bridge.hasNotificationDisplayPermission()) {
+    if (typeof bridge.openAppNotificationSettings === 'function') {
+      bridge.openAppNotificationSettings();
+    }
+    return;
+  }
+  if (typeof bridge.openNotificationAccessSettings === 'function') {
+    bridge.openNotificationAccessSettings();
+  }
+});
+
+window.addEventListener('focus', updateNotificationSettingsStatus);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') updateNotificationSettingsStatus();
+});
+
 sidebarMenuBtn.addEventListener('click', () => {
   if (document.body.classList.contains('sidebar-open')) closeMobileSidebar();
   else openMobileSidebar();
@@ -2490,6 +2687,7 @@ window.addEventListener('DOMContentLoaded', () => {
   resetBtn.style.display = 'none';
   updateFontSize(currentFontSize);
   initializeHistory();
+  initializeNotificationSettings();
   initFamilyPhoneFeatures();
   loadScamTrends();
 });

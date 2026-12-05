@@ -78,6 +78,7 @@ main {
   flex-direction: column;
   gap: 0.8rem;
   padding: 1rem;
+  overflow-y: auto;
   border-right: 1px solid var(--line);
   background: #f7f9fa;
   color: var(--ink);
@@ -158,6 +159,50 @@ main {
   margin: 0;
   color: var(--muted);
   font-size: 0.78rem;
+}
+
+.notification-settings {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 0.45rem;
+  padding: 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.notification-settings h3,
+.notification-settings p {
+  margin: 0;
+}
+
+.notification-settings h3 {
+  font-size: 0.95rem;
+}
+
+.notification-settings label,
+.notification-settings-status {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.notification-settings select,
+.notification-access-button {
+  width: 100%;
+  min-height: 42px;
+  padding: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.notification-access-button {
+  cursor: pointer;
+  font-weight: 700;
 }
 
 .history-status {
@@ -260,7 +305,8 @@ body.sidebar-collapsed .sidebar-title,
 body.sidebar-collapsed .sidebar-action-label,
 body.sidebar-collapsed .history-storage-note,
 body.sidebar-collapsed .history-status,
-body.sidebar-collapsed .history-item-copy {
+body.sidebar-collapsed .history-item-copy,
+body.sidebar-collapsed .notification-settings {
   display: none;
 }
 
@@ -306,6 +352,19 @@ body.dark-mode .history-time,
 body.dark-mode .history-storage-note,
 body.dark-mode .history-empty {
   color: #f8fafc;
+}
+
+body.dark-mode .notification-settings,
+body.dark-mode .notification-settings select,
+body.dark-mode .notification-access-button {
+  border-color: #414141;
+  background: #242424;
+  color: #e0e0e0;
+}
+
+body.dark-mode .notification-settings label,
+body.dark-mode .notification-settings-status {
+  color: #b0b0b0;
 }
 
 body.dark-mode .clear-history-button {

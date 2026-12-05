@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f4f6f7">
   <meta name="description" content="Dán tin nhắn hoặc tải ảnh để kiểm tra dấu hiệu lừa đảo.">
   <title>Lá Chắn Người Thân - Kiểm tra tin nhắn</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=android-message-alert-settings-v1">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="app-icon.png">
   <link rel="apple-touch-icon" href="app-icon.png">
@@ -26,6 +26,16 @@
       <span class="sidebar-action-icon" aria-hidden="true">＋</span>
       <span class="sidebar-action-label">Kiểm tra tin mới</span>
     </button>
+    <section class="notification-settings" aria-labelledby="notificationSettingsTitle">
+      <h3 id="notificationSettingsTitle">Cảnh báo tin nhắn mới</h3>
+      <label for="notificationPresentationMode">Khi bạn đang dùng ứng dụng khác</label>
+      <select id="notificationPresentationMode">
+        <option value="notification">Hiện thông báo nhỏ</option>
+        <option value="fullscreen">Mở giao diện toàn màn hình</option>
+      </select>
+      <p class="notification-settings-status" id="notificationSettingsStatus" role="status" aria-live="polite"></p>
+      <button class="notification-access-button" type="button" id="notificationAccessBtn">Cài đặt quyền nhận tin</button>
+    </section>
     <p class="history-storage-note">Lịch sử chỉ lưu trên thiết bị này.</p>
     <p class="history-status" id="historyStatus" role="status" aria-live="polite"></p>
     <div class="history-list" id="historyList" role="list" aria-label="Các tin đã kiểm tra gần đây"></div>
@@ -320,7 +330,7 @@
   <dialog class="sms-demo-dialog" id="smsDemoDialog" aria-labelledby="smsDemoTitle" aria-describedby="smsDemoDescription smsDemoQuestion">
     <div class="sms-demo-content">
       <h2 id="smsDemoTitle">Tin nhắn SMS lạ</h2>
-      <p id="smsDemoDescription">Mô phỏng tin nhắn đến. Website không đọc SMS thật.</p>
+      <p id="smsDemoDescription">Đây là tin nhắn minh họa. Bạn có thể chọn kiểm tra hoặc bỏ qua.</p>
       <p class="sms-demo-question" id="smsDemoQuestion">Bạn vừa nhận được một tin nhắn lạ. Bạn có muốn kiểm tra không? Nếu có, hãy nói CÓ. Nếu không, hãy nói KHÔNG.</p>
       <div class="sms-demo-mic-status" id="smsDemoMicStatus" role="status" aria-live="polite">
         <span class="sms-demo-mic-indicator" aria-hidden="true">🎙️</span>
@@ -338,7 +348,7 @@
   <script src="history.js"></script>
   <script src="familyContacts.js"></script>
   <script src="followUpUtils.js"></script>
-  <script src="notificationBridge.js"></script>
-  <script src="app.js?v=android-native-speech-1"></script>
+  <script src="notificationBridge.js?v=android-message-content-filter-v1"></script>
+  <script src="app.js?v=android-native-tts-message-alert-v1"></script>
 </body>
 </html>

@@ -221,6 +221,8 @@ console.log('================================================================\n'
   const html = fs.readFileSync(__dirname + '/../public/index.html', 'utf-8');
   const app = fs.readFileSync(__dirname + '/../public/app.js', 'utf-8');
   const historyStore = fs.readFileSync(__dirname + '/../public/history.js', 'utf-8');
+  const mainActivity = fs.readFileSync(__dirname + '/../android/app/src/main/java/com/lachang/nguoithan/MainActivity.java', 'utf-8');
+  const messageNotifier = fs.readFileSync(__dirname + '/../android/app/src/main/java/com/lachang/nguoithan/MessageAlertNotifier.java', 'utf-8');
   const hasMobileMedia = css.includes('@media (max-width: 768px)');
   const hasFontScaling = html.includes('id="fontDecreaseBtn"') &&
     html.includes('id="fontIncreaseBtn"') &&
@@ -416,8 +418,9 @@ console.log('================================================================\n'
     app.indexOf('function startSpeechInputSession('),
     app.indexOf('function cancelSpeechInput()')
   );
-  const hasRepeatableSpeechInput = speechInputHandler.includes('recognition.continuous = false') &&
-    speechInputHandler.includes('speechRecognitionResult = textInput.value.trim()') &&
+  const hasRepeatableSpeechInput = speechInputHandler.includes('recognition.continuous = true') &&
+    speechInputHandler.includes('speechRecognitionResult = [previousText, currentTranscript]') &&
+    speechInputHandler.includes('SPEECH_INPUT_PAUSE_DELAY') &&
   app.includes('let speechRecognitionEngine = null') &&
   app.includes('const recognition = createSpeechRecognition()') &&
   app.includes('function delaySpeechInputRearm()') &&
@@ -436,8 +439,18 @@ console.log('================================================================\n'
     !app.includes('keyboardDictationBtn') &&
     !app.includes('micro trên bàn phím') &&
     !app.includes('iPhone') &&
-    html.includes('src="app.js?v=android-native-speech-1"') &&
+    html.includes('src="app.js?v=android-native-tts-message-alert-v1"') &&
     !css.includes('#keyboardDictationBtn[hidden]');
+  const hasAndroidAudioAndBackgroundAlerts =
+    app.includes('function hasNativeSpeechOutput()') &&
+    app.includes('window.LaChanSpeech.speakText(requestId, text)') &&
+    app.includes('window.onLaChanNativeTtsEvent') &&
+    mainActivity.includes('new TextToSpeech(this') &&
+    mainActivity.includes('setLanguage(Locale.forLanguageTag("vi-VN"))') &&
+    html.includes('id="notificationPresentationMode"') &&
+    html.includes('value="fullscreen"') &&
+    app.includes('setNotificationPresentationMode(mode)') &&
+    messageNotifier.includes('setFullScreenIntent(pendingIntent, true)');
   const hasSeniorSafetyFeatures = !html.includes('quick-test-group') &&
     !html.includes('data-quick-test=') &&
     !app.includes('QUICK_TEST_MESSAGES') &&
@@ -477,12 +490,12 @@ console.log('================================================================\n'
     hasHistorySidebar && hasVoiceAndSmsAccessibility && hasPerformanceAndSharing &&
     hasSeniorFriendlyQrDisplay && hasAnalysisTimeoutFallback && hasLiveFollowupSpeech &&
     hasRepeatableSpeechInput &&
-    hasSeniorSafetyFeatures && hasGuideTab;
+    hasSeniorSafetyFeatures && hasAndroidAudioAndBackgroundAlerts && hasGuideTab;
   recordTest(
     11,
     'Sử dụng trên giao diện điện thoại & trợ năng người cao tuổi',
     'Giao diện mobile, tăng/giảm chữ 4px, tự đọc an toàn và tab hướng dẫn có 3 hình SVG',
-    `Mobile: ${hasMobileMedia}, Cỡ chữ: ${hasFontScaling}, Bố cục kết quả: ${hasSeniorFriendlyResults}, Sáng/tối: ${hasThemeToggle}, Bảng màu tối: ${hasDarkPalette}, Focus rõ: ${hasDarkModeFocus}, Chữ phụ dễ đọc: ${hasReadableDarkHelpers}, Sidebar lịch sử: ${hasHistorySidebar}, Giọng nói và SMS demo: ${hasVoiceAndSmsAccessibility}, Chia sẻ và hiệu năng: ${hasPerformanceAndSharing}, Tự đọc/156/3 chậm: ${hasSeniorSafetyFeatures}, Hướng dẫn: ${hasGuideTab}`,
+    `Mobile: ${hasMobileMedia}, Cỡ chữ: ${hasFontScaling}, Bố cục kết quả: ${hasSeniorFriendlyResults}, Sáng/tối: ${hasThemeToggle}, Bảng màu tối: ${hasDarkPalette}, Focus rõ: ${hasDarkModeFocus}, Chữ phụ dễ đọc: ${hasReadableDarkHelpers}, Sidebar lịch sử: ${hasHistorySidebar}, Giọng nói và SMS demo: ${hasVoiceAndSmsAccessibility}, Chia sẻ và hiệu năng: ${hasPerformanceAndSharing}, Tự đọc/156/3 chậm: ${hasSeniorSafetyFeatures}, Android TTS/cảnh báo nền: ${hasAndroidAudioAndBackgroundAlerts}, Hướng dẫn: ${hasGuideTab}`,
     pass,
     pass ? 'Đạt tiêu chuẩn UI/UX người cao tuổi' : 'Thiếu responsive hoặc trợ năng'
   );

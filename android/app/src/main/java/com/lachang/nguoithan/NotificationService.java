@@ -2,18 +2,33 @@ package com.lachang.nguoithan;
 
 import android.app.Notification;
 import android.os.Bundle;
+import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import android.text.TextUtils;
 
-/**
- * NotificationService - Dịch vụ lắng nghe thông báo SMS/Zalo/Messenger an toàn
- * Dự án: LÁ CHẮN NGƯỜI THÂN - AI nhận diện tin nhắn lừa đảo cho người cao tuổi
- */
+import java.text.Normalizer;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
 public class NotificationService extends NotificationListenerService {
 
-    // Danh sách định danh app ngân hàng cần loại trừ tuyệt đối để bảo vệ mã OTP thật
+    private static final Set<String> MESSAGE_PACKAGES = new HashSet<>(Arrays.asList(
+        "com.facebook.orca",
+        "com.zing.zalo",
+        "com.google.android.apps.messaging",
+        "com.android.mms",
+        "com.samsung.android.messaging",
+        "com.whatsapp",
+        "org.telegram.messenger",
+        "com.viber.voip"
+    ));
+
     private static final String[] EXCLUDED_BANKING_PACKAGES = {
-        "com.VCB", "com.vbi.vcb", "com.vietcombank.smartotp",
+        "com.vcb", "com.vbi.vcb", "com.vietcombank.smartotp",
         "com.vnpay.bidv", "com.vietinbank.ipay", "com.mbmobile",
         "vn.com.techcombank.bb.app", "com.tpb.mb.gprsandroid",
         "com.vnpay.vpbank", "com.mservice.momotransfer",
@@ -25,33 +40,87 @@ public class NotificationService extends NotificationListenerService {
         if (sbn == null) return;
 
         String packageName = sbn.getPackageName();
-        if (packageName == null) return;
-
-        // 1. Kiểm tra loại trừ ngân hàng
-        for (String bankPkg : EXCLUDED_BANKING_PACKAGES) {
-            if (packageName.toLowerCase().contains(bankPkg.toLowerCase())) {
-                return; // Bỏ qua ngay lập tức để bảo vệ tài chính của các cụ
-            }
-        }
+        if (TextUtils.isEmpty(packageName) || !isSupportedMessagePackage(packageName)) return;
 
         Notification notification = sbn.getNotification();
-        if (notification == null) return;
+        if (notification == null || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
 
         Bundle extras = notification.extras;
-        if (extras != null) {
-            String title = extras.getString(Notification.EXTRA_TITLE, "");
-            CharSequence textChars = extras.getCharSequence(Notification.EXTRA_TEXT);
-            String content = (textChars != null) ? textChars.toString() : "";
+        if (extras == null) return;
 
-            if (content.trim().length() >= 5) {
-                // Gửi thông báo an toàn vào giao diện Lá Chắn
-                MainActivity.dispatchNotificationToWeb(title, content, packageName);
-            }
+        ExtractedMessage message = extractMessage(extras);
+        if (message == null || isNotificationSummary(message.content)) return;
+
+        String title = !TextUtils.isEmpty(message.sender)
+            ? message.sender
+            : extras.getString(Notification.EXTRA_TITLE, "");
+        if (TextUtils.isEmpty(title)) title = "Người gửi tin nhắn";
+
+        if (!MainActivity.dispatchNotificationToWeb(title, message.content, packageName)) {
+            MessageAlertNotifier.show(this, title, message.content, packageName);
         }
     }
 
-    @Override
-    public void onNotificationRemoved(StatusBarNotification sbn) {
-        // Không cần xử lý khi thông báo bị xóa
+    private boolean isSupportedMessagePackage(String packageName) {
+        String normalizedPackage = packageName.toLowerCase(Locale.ROOT);
+        for (String bankPackage : EXCLUDED_BANKING_PACKAGES) {
+            if (normalizedPackage.contains(bankPackage)) return false;
+        }
+        return MESSAGE_PACKAGES.contains(normalizedPackage);
+    }
+
+    private ExtractedMessage extractMessage(Bundle extras) {
+        Parcelable[] messageBundles = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messageBundles != null) {
+            List<Notification.MessagingStyle.Message> messages =
+                Notification.MessagingStyle.Message.getMessagesFromBundleArray(messageBundles);
+            for (int index = messages.size() - 1; index >= 0; index--) {
+                Notification.MessagingStyle.Message message = messages.get(index);
+                CharSequence text = message.getText();
+                if (!TextUtils.isEmpty(text) && !isNotificationSummary(text.toString())) {
+                    CharSequence sender = message.getSender();
+                    return new ExtractedMessage(
+                        sender == null ? "" : sender.toString(),
+                        text.toString().trim()
+                    );
+                }
+            }
+        }
+
+        CharSequence bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
+        if (!TextUtils.isEmpty(bigText) && !isNotificationSummary(bigText.toString())) {
+            return new ExtractedMessage("", bigText.toString().trim());
+        }
+
+        CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
+        if (!TextUtils.isEmpty(text) && !isNotificationSummary(text.toString())) {
+            return new ExtractedMessage("", text.toString().trim());
+        }
+        return null;
+    }
+
+    private static boolean isNotificationSummary(String content) {
+        String normalized = Normalizer.normalize(content, Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+", "")
+            .replace('đ', 'd')
+            .replace('Đ', 'd')
+            .toLowerCase(Locale.ROOT)
+            .replaceAll("[^a-z0-9 ]", " ")
+            .replaceAll("\\s+", " ")
+            .trim();
+
+        return normalized.matches(
+            "^(?:\\d+\\s+)?(?:cuoc tro chuyen|cuoc hoi thoai|tin nhan moi|new messages?|new conversations?|conversations?)$"
+        );
+    }
+
+    private static final class ExtractedMessage {
+        final String sender;
+        final String content;
+
+        ExtractedMessage(String sender, String content) {
+            this.sender = sender;
+            this.content = content;
+        }
     }
 }
