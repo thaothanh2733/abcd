@@ -8,6 +8,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 
 final class MessageAlertNotifier {
@@ -52,6 +53,7 @@ final class MessageAlertNotifier {
         boolean fullscreenMode = MODE_FULLSCREEN.equals(getPresentationMode(context));
         Intent launchIntent = new Intent(context, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .setData(Uri.parse("lachan://message-alert/" + notificationId))
             .putExtra(EXTRA_SENDER, sender)
             .putExtra(EXTRA_CONTENT, content)
             .putExtra(EXTRA_PACKAGE, packageName)

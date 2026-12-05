@@ -260,11 +260,16 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        synchronized (pendingNotifications) {
-            pendingNotifications.add(payload);
-        }
+        replacePendingNotification(payload);
         intent.removeExtra(MessageAlertNotifier.EXTRA_CONTENT);
         if (webPageLoaded) flushPendingNotifications();
+    }
+
+    private void replacePendingNotification(JSONObject payload) {
+        synchronized (pendingNotifications) {
+            pendingNotifications.clear();
+            pendingNotifications.add(payload);
+        }
     }
 
     private void flushPendingNotifications() {
@@ -725,9 +730,7 @@ public class MainActivity extends AppCompatActivity {
             deliverNotificationToWeb(payload);
             return;
         }
-        synchronized (pendingNotifications) {
-            pendingNotifications.add(payload);
-        }
+        replacePendingNotification(payload);
     }
 
     @Override
