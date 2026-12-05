@@ -282,7 +282,8 @@ console.log('================================================================\n'
     app.includes('Hãy xem lại, sửa chỗ chưa đúng rồi bấm “Kiểm tra tin nhắn”.') &&
     app.includes("handleAnalyze({ voiceDemo: true, smsVoiceFlowToken: flowToken })") &&
     app.includes('function classifySmsVoiceCommand') &&
-    app.includes('function speakSmsDemoAlert(askToRepeat, flowToken)') &&
+    app.includes('function speakSmsDemoResult(askToRepeat, flowToken)') &&
+    app.includes('speakStaticText(getResultSpeechText(), () => {') &&
     app.includes("if (askToRepeat && !isCurrentSmsVoiceFlow(flowToken, 'analysis')) return") &&
     app.includes('function isCurrentSmsVoiceFlow(flowToken, stage)') &&
     app.includes('function endSmsVoiceFlow(flowToken)') &&
@@ -292,7 +293,6 @@ console.log('================================================================\n'
     !app.slice(app.indexOf('function dismissSmsDemo()'), app.indexOf('window.triggerNotificationInquiry'))
       .includes('speakStaticText(') &&
     app.includes("const SMS_DEMO_QUESTION = 'Bạn vừa nhận được một tin nhắn lạ.") &&
-    app.includes("const SMS_DEMO_ALERT = 'Xin thông báo: Tin nhắn này NGUY HIỂM CAO.") &&
     app.includes('SMS_REPEAT_QUESTION') &&
     app.includes('utterance.rate = 0.9') &&
     app.includes('utterance.pitch = 1.08') &&
@@ -328,7 +328,7 @@ console.log('================================================================\n'
     app.includes('utterance.onerror = (event) => finish') &&
     app.includes('Không phát được âm thanh. Hãy kiểm tra âm lượng, chế độ im lặng và thử lại.') &&
     app.includes('speakResult();') &&
-    app.includes('speakSmsDemoAlert(true, options.smsVoiceFlowToken);') &&
+    app.includes('speakSmsDemoResult(true, options.smsVoiceFlowToken);') &&
     html.includes('id="speechPlaybackStatus"') &&
     html.includes('id="slowRulesSpeechStatus"') &&
     css.includes('.speech-playback-status') &&
@@ -439,7 +439,7 @@ console.log('================================================================\n'
     !app.includes('keyboardDictationBtn') &&
     !app.includes('micro trên bàn phím') &&
     !app.includes('iPhone') &&
-    html.includes('src="app.js?v=android-sms-voice-fallback-v1"') &&
+    html.includes('src="app.js?v=android-result-autoread-hotline-v1"') &&
     !css.includes('#keyboardDictationBtn[hidden]');
   const hasAndroidAudioAndBackgroundAlerts =
     app.includes('function hasNativeSpeechOutput()') &&
@@ -457,7 +457,7 @@ console.log('================================================================\n'
     !app.includes('QUICK_TEST_MESSAGES') &&
     !css.includes('.quick-test-button') &&
     app.includes("speakText('Đang kiểm tra.', null, ttsBtn)") &&
-    app.includes("emergencyCallLink.hidden = data.alert_level !== 'NGUY HIỂM CAO'") &&
+    app.includes('emergencyCallLink.hidden = !canReportScam') &&
     html.includes('href="tel:156"') &&
     html.includes('id="slowRulesCard"') &&
     html.includes('id="slowRulesSpeakBtn"') &&

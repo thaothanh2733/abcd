@@ -837,7 +837,9 @@ function renderResult(data, options = {}) {
   analysisFallbackNotice.textContent = fallbackNotice;
   analysisFallbackNotice.hidden = !fallbackNotice;
   syncSlowRulesVisibility();
-  emergencyCallLink.hidden = data.alert_level !== 'NGUY HIỂM CAO';
+  const canReportScam = data.alert_level === 'NGUY HIỂM CAO' ||
+    data.alert_level === 'CÓ DẤU HIỆU ĐÁNG NGỜ';
+  emergencyCallLink.hidden = !canReportScam;
   if (emergencyFamilyBtn) emergencyFamilyBtn.hidden = data.alert_level !== 'NGUY HIỂM CAO';
 
   // Hiển thị kết quả đối soát liên kết độc hại nếu có
@@ -910,7 +912,7 @@ function renderResult(data, options = {}) {
   }
 
   if (options.voiceDemo) {
-    speakSmsDemoAlert(true, options.smsVoiceFlowToken);
+    speakSmsDemoResult(true, options.smsVoiceFlowToken);
   } else if (options.autoRead) {
     speakResult();
   }
@@ -1120,6 +1122,9 @@ function getResultSpeechText() {
     .slice(0, 2)
     .map((item, i) => `Việc thứ ${i + 1}: ${item.textContent}`)
     .join('. ');
+  const hotlineAdvice = level === 'NGUY HIỂM CAO' || level === 'CÓ DẤU HIỆU ĐÁNG NGỜ'
+    ? 'Bạn có thể gọi miễn phí Tổng đài 156 để báo tin nhắn hoặc cuộc gọi có dấu hiệu lừa đảo.'
+    : '';
 
   return `
     Xin thông báo.
@@ -1127,6 +1132,7 @@ function getResultSpeechText() {
     Vì sao cần cảnh giác: ${why}.
     Việc bạn nên làm ngay là: ${actionItems}.
     ${safetyReminderText.textContent}
+    ${hotlineAdvice}
   `;
 }
 
@@ -2058,7 +2064,6 @@ function cancelSpeechInput() {
 const SMS_DEMO_QUESTION = 'Bạn vừa nhận được một tin nhắn lạ. Bạn có muốn kiểm tra không? Hãy nói CÓ hoặc KHÔNG, hoặc chạm một nút bên dưới.';
 const SMS_REPEAT_QUESTION = 'Bạn có muốn nghe lại không? Hãy nói CÓ hoặc KHÔNG.';
 const SMS_UNCLEAR_PROMPT = 'Chưa nghe rõ, bạn vui lòng nói CÓ hoặc KHÔNG, hoặc bấm nút trên màn hình.';
-const SMS_DEMO_ALERT = 'Xin thông báo: Tin nhắn này NGUY HIỂM CAO. Kẻ xấu đang giả mạo ngân hàng đòi mã OTP để lấy tiền. Việc bạn cần làm ngay là: Tuyệt đối không gửi mã OTP cho ai và gọi ngay con cháu giúp đỡ.';
 
 function setSmsVoiceStatus(message, listening = false) {
   smsDemoVoiceStatus.textContent = message;
@@ -2236,7 +2241,7 @@ function handleSmsVoiceCommand(command, stage, flowToken = smsVoiceFlowToken) {
     setSmsVoiceStatus('Đang đọc lại kết quả...');
     const actionToken = endSmsVoiceFlow(flowToken);
     smsVoicePageActions.hidden = true;
-    speakStaticText(SMS_DEMO_ALERT, () => {
+    speakStaticText(getResultSpeechText(), () => {
       if (smsVoiceFlowToken === actionToken) smsVoicePageStatus.hidden = true;
     });
   } else {
@@ -2244,15 +2249,15 @@ function handleSmsVoiceCommand(command, stage, flowToken = smsVoiceFlowToken) {
   }
 }
 
-function speakSmsDemoAlert(askToRepeat, flowToken) {
+function speakSmsDemoResult(askToRepeat, flowToken) {
   if (askToRepeat && !isCurrentSmsVoiceFlow(flowToken, 'analysis')) return;
-  if (!('speechSynthesis' in window)) {
+  if (!hasNativeSpeechOutput() && !hasSpeechSynthesisSupport()) {
     setSmsVoiceStatus('Trình duyệt không hỗ trợ đọc giọng nói. Bạn có thể bấm nút nghe kết quả.');
     if (askToRepeat) cancelSmsVoiceFlow();
     return;
   }
 
-  speakStaticText(SMS_DEMO_ALERT, () => {
+  speakStaticText(getResultSpeechText(), () => {
     if (!askToRepeat || !isCurrentSmsVoiceFlow(flowToken, 'analysis')) return;
     smsVoiceRetryCount = 0;
     smsVoiceStage = 'repeat';

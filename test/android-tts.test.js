@@ -80,4 +80,55 @@ const stoppedRequestId = context.activeNativeTtsRequestId;
 context.stopSpeaking();
 assert.deepEqual(bridgeCalls[bridgeCalls.length - 1], ['stop', stoppedRequestId]);
 
+const speechTextStart = app.indexOf('function getResultSpeechText()');
+const speechTextEnd = app.indexOf('\nfunction speakResult()', speechTextStart);
+assert(speechTextStart >= 0 && speechTextEnd > speechTextStart, 'Result speech text should be available');
+const resultActions = [
+  { textContent: 'Không bấm vào liên kết lạ.' },
+  { textContent: 'Gọi ngân hàng theo số trên thẻ.' }
+];
+const resultContext = {
+  alertLevelText: { textContent: 'CÓ DẤU HIỆU ĐÁNG NGỜ' },
+  explanationText: { textContent: 'Tin nhắn yêu cầu thao tác gấp.' },
+  actionsList: { querySelectorAll: () => resultActions },
+  safetyReminderText: { textContent: 'Không chia sẻ mã OTP.' }
+};
+vm.createContext(resultContext);
+vm.runInContext(app.slice(speechTextStart, speechTextEnd), resultContext);
+assert.match(resultContext.getResultSpeechText(), /Tổng đài 156/);
+resultContext.alertLevelText.textContent = 'CHƯA THẤY DẤU HIỆU RÕ';
+assert.doesNotMatch(resultContext.getResultSpeechText(), /Tổng đài 156/);
+
+const smsResultStart = app.indexOf('function speakSmsDemoResult(');
+const smsResultEnd = app.indexOf('\nfunction acceptSmsDemo()', smsResultStart);
+assert(smsResultStart >= 0 && smsResultEnd > smsResultStart, 'SMS result voice flow should be available');
+let spokenResult = '';
+let repeatPrompt = null;
+let voiceStatus = '';
+let onSpeechEnd = null;
+const smsResultContext = {
+  isCurrentSmsVoiceFlow: (token, stage) => token === 7 && stage === 'analysis',
+  hasNativeSpeechOutput: () => true,
+  hasSpeechSynthesisSupport: () => false,
+  getResultSpeechText: () => 'Phân tích thực tế. Gọi Tổng đài 156.',
+  speakStaticText(text, onEnd) {
+    spokenResult = text;
+    onSpeechEnd = onEnd;
+  },
+  setSmsVoiceStatus(message) { voiceStatus = message; },
+  cancelSmsVoiceFlow() {},
+  smsVoiceRetryCount: 1,
+  smsVoiceStage: 'analysis',
+  SMS_REPEAT_QUESTION: 'Bạn có muốn nghe lại không?',
+  speakSmsPrompt(...args) { repeatPrompt = args; }
+};
+vm.createContext(smsResultContext);
+vm.runInContext(app.slice(smsResultStart, smsResultEnd), smsResultContext);
+smsResultContext.speakSmsDemoResult(true, 7);
+assert.equal(spokenResult, 'Phân tích thực tế. Gọi Tổng đài 156.');
+assert.equal(voiceStatus, '', 'Native Android TTS should work without browser speechSynthesis');
+onSpeechEnd();
+assert.equal(smsResultContext.smsVoiceStage, 'repeat');
+assert.deepEqual(repeatPrompt, ['Bạn có muốn nghe lại không?', 'repeat', 7]);
+
 console.log('ĐẠT: Android dùng TextToSpeech gốc, trạng thái và nút dừng được đồng bộ.');
