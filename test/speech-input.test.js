@@ -195,4 +195,53 @@ context.window.onLaChanAndroidSpeechEvent(nativeRecognition.id, 'end');
 assert.equal(nativeTranscript, 'xin chào', 'Native Android transcripts should reach the web input handlers');
 assert.equal(nativeEnded, true, 'Native Android completion should finish the recognition session');
 
-console.log('ĐẠT: Micro web, Android bridge và các phiên nghe lặp lại đã được kiểm tra.');
+const clearPromptTimerStart = app.indexOf('function clearSmsVoicePromptEndTimer()');
+const clearPromptTimerEnd = app.indexOf('\nfunction startSmsVoiceRecognition', clearPromptTimerStart);
+const speakPromptStart = app.indexOf('function speakSmsPrompt(');
+const speakPromptEnd = app.indexOf('\nfunction repeatSmsVoicePrompt', speakPromptStart);
+assert(clearPromptTimerStart >= 0 && clearPromptTimerEnd > clearPromptTimerStart);
+assert(speakPromptStart >= 0 && speakPromptEnd > speakPromptStart);
+
+const promptTimers = new Map();
+let nextPromptTimerId = 0;
+const promptRecognitionCalls = [];
+let promptCompletionCallback = null;
+let promptStatus = '';
+const promptContext = {
+  window: {
+    setTimeout(callback, delay) {
+      const id = ++nextPromptTimerId;
+      promptTimers.set(id, { callback, delay });
+      return id;
+    },
+    clearTimeout(id) { promptTimers.delete(id); }
+  },
+  smsVoicePromptEndTimer: null,
+  smsDemoDialog: { open: true },
+  isCurrentSmsVoiceFlow: (token, stage) => token === 7 && stage === 'initial',
+  setSmsVoiceStatus(message) { promptStatus = message; },
+  hasNativeSpeechOutput: () => true,
+  speakStaticText(text, callback) { promptCompletionCallback = callback; },
+  startSmsVoiceRecognition(stage, token) {
+    promptRecognitionCalls.push([stage, token]);
+    promptStatus = 'Đang nghe. Nói CÓ hoặc KHÔNG.';
+  }
+};
+vm.createContext(promptContext);
+vm.runInContext(
+  app.slice(clearPromptTimerStart, clearPromptTimerEnd) + '\n' +
+    app.slice(speakPromptStart, speakPromptEnd),
+  promptContext
+);
+promptContext.speakSmsPrompt('Bạn muốn kiểm tra không? Hãy nói CÓ hoặc KHÔNG.', 'initial', 7);
+assert.equal(promptStatus, 'Đang đọc câu hỏi...');
+assert.equal(promptTimers.size, 1, 'Android TTS should have a fallback timer if its completion callback is missing');
+const [promptTimerId, promptTimer] = promptTimers.entries().next().value;
+promptTimers.delete(promptTimerId);
+promptTimer.callback();
+assert.deepEqual(promptRecognitionCalls, [['initial', 7]]);
+assert.equal(promptStatus, 'Đang nghe. Nói CÓ hoặc KHÔNG.');
+promptCompletionCallback();
+assert.equal(promptRecognitionCalls.length, 1, 'A late TTS callback must not start recognition twice');
+
+console.log('ĐẠT: Micro, Android bridge, khoảng dừng và câu hỏi SMS có thể chuyển sang nghe.');

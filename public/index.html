@@ -331,14 +331,14 @@
     <div class="sms-demo-content">
       <h2 id="smsDemoTitle">Tin nhắn SMS lạ</h2>
       <p id="smsDemoDescription">Đây là tin nhắn minh họa. Bạn có thể chọn kiểm tra hoặc bỏ qua.</p>
-      <p class="sms-demo-question" id="smsDemoQuestion">Bạn vừa nhận được một tin nhắn lạ. Bạn có muốn kiểm tra không? Nếu có, hãy nói CÓ. Nếu không, hãy nói KHÔNG.</p>
+      <p class="sms-demo-question" id="smsDemoQuestion">Bạn vừa nhận được một tin nhắn lạ. Bạn có muốn kiểm tra không? Hãy nói CÓ hoặc KHÔNG, hoặc chạm một nút bên dưới.</p>
       <div class="sms-demo-mic-status" id="smsDemoMicStatus" role="status" aria-live="polite">
         <span class="sms-demo-mic-indicator" aria-hidden="true">🎙️</span>
         <span id="smsDemoVoiceStatus">Đang đọc câu hỏi...</span>
       </div>
       <div class="sms-demo-actions">
-        <button type="button" class="glass-button sms-demo-accept" id="smsDemoAcceptBtn">🟢 NÓI "CÓ" (KIỂM TRA)</button>
-        <button type="button" class="glass-button sms-demo-dismiss" id="smsDemoDismissBtn">⚪ NÓI "KHÔNG" (BỎ QUA)</button>
+        <button type="button" class="glass-button sms-demo-accept" id="smsDemoAcceptBtn">🟢 CÓ, KIỂM TRA TIN NHẮN</button>
+        <button type="button" class="glass-button sms-demo-dismiss" id="smsDemoDismissBtn">⚪ KHÔNG, BỎ QUA TIN NHẮN</button>
       </div>
     </div>
   </dialog>
@@ -349,6 +349,6 @@
   <script src="familyContacts.js"></script>
   <script src="followUpUtils.js"></script>
   <script src="notificationBridge.js?v=android-message-content-filter-v3"></script>
-  <script src="app.js?v=android-native-tts-message-alert-v1"></script>
+  <script src="app.js?v=android-sms-voice-fallback-v1"></script>
 </body>
 </html>

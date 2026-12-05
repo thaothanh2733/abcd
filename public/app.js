@@ -49,6 +49,7 @@ let smsVoiceError = null;
 let smsVoiceRetryCount = 0;
 let smsVoiceFlowActive = false;
 let smsVoiceFlowToken = 0;
+let smsVoicePromptEndTimer = null;
 let smsDemoCloseEventsToIgnore = 0;
 let pendingNotificationContent = null;
 let pendingNotificationSender = null;
@@ -2054,7 +2055,7 @@ function cancelSpeechInput() {
  }
 }
 
-const SMS_DEMO_QUESTION = 'Bạn vừa nhận được một tin nhắn lạ. Bạn có muốn kiểm tra không? Nếu có, hãy nói CÓ. Nếu không, hãy nói KHÔNG.';
+const SMS_DEMO_QUESTION = 'Bạn vừa nhận được một tin nhắn lạ. Bạn có muốn kiểm tra không? Hãy nói CÓ hoặc KHÔNG, hoặc chạm một nút bên dưới.';
 const SMS_REPEAT_QUESTION = 'Bạn có muốn nghe lại không? Hãy nói CÓ hoặc KHÔNG.';
 const SMS_UNCLEAR_PROMPT = 'Chưa nghe rõ, bạn vui lòng nói CÓ hoặc KHÔNG, hoặc bấm nút trên màn hình.';
 const SMS_DEMO_ALERT = 'Xin thông báo: Tin nhắn này NGUY HIỂM CAO. Kẻ xấu đang giả mạo ngân hàng đòi mã OTP để lấy tiền. Việc bạn cần làm ngay là: Tuyệt đối không gửi mã OTP cho ai và gọi ngay con cháu giúp đỡ.';
@@ -2103,9 +2104,16 @@ function beginSmsVoiceFlow(stage) {
   return smsVoiceFlowToken;
 }
 
+function clearSmsVoicePromptEndTimer() {
+  if (smsVoicePromptEndTimer === null) return;
+  window.clearTimeout(smsVoicePromptEndTimer);
+  smsVoicePromptEndTimer = null;
+}
+
 function startSmsVoiceRecognition(stage, flowToken = smsVoiceFlowToken) {
   if (!isCurrentSmsVoiceFlow(flowToken, stage) ||
       (stage === 'initial' && !smsDemoDialog.open)) return;
+  clearSmsVoicePromptEndTimer();
 
   const recognition = createSpeechRecognition();
   if (!recognition) {
@@ -2181,13 +2189,27 @@ function speakSmsPrompt(text, stage, flowToken) {
   if (!isCurrentSmsVoiceFlow(flowToken, stage) ||
       (stage === 'initial' && !smsDemoDialog.open)) return;
 
+  clearSmsVoicePromptEndTimer();
   setSmsVoiceStatus('Đang đọc câu hỏi...');
-  speakStaticText(text, () => {
-    if (isCurrentSmsVoiceFlow(flowToken, stage) &&
-        (stage !== 'initial' || smsDemoDialog.open)) {
+  let recognitionStarted = false;
+  const startRecognition = () => {
+    if (recognitionStarted || !isCurrentSmsVoiceFlow(flowToken, stage)) return;
+    recognitionStarted = true;
+    clearSmsVoicePromptEndTimer();
+    if (stage !== 'initial' || smsDemoDialog.open) {
       startSmsVoiceRecognition(stage, flowToken);
     }
+  };
+
+  speakStaticText(text, () => {
+    startRecognition();
   });
+
+  if (hasNativeSpeechOutput()) {
+    const wordCount = text.trim().split(/\s+/).length;
+    const fallbackDelay = Math.max(3000, wordCount * 340 + 1200);
+    smsVoicePromptEndTimer = window.setTimeout(startRecognition, fallbackDelay);
+  }
 }
 
 function repeatSmsVoicePrompt(stage, flowToken) {
@@ -2279,7 +2301,7 @@ window.triggerNotificationInquiry = function ({ sender = 'Người gửi lạ', 
     'Nội dung được lấy từ thông báo trên điện thoại. Chỉ gửi để phân tích nếu bạn chọn “Kiểm tra”.';
 
   const questionEl = document.getElementById('smsDemoQuestion');
-  const questionText = `Bạn vừa nhận được tin nhắn từ ${sender}. Bạn có muốn kiểm tra không? Nếu có, hãy nói CÓ. Nếu không, hãy nói KHÔNG.`;
+  const questionText = `Bạn vừa nhận được tin nhắn từ ${sender}. Bạn có muốn kiểm tra không? Hãy nói CÓ hoặc KHÔNG, hoặc chạm một nút bên dưới.`;
   if (questionEl) questionEl.textContent = questionText;
 
   beginSmsVoiceFlow('initial');
@@ -2289,6 +2311,7 @@ window.triggerNotificationInquiry = function ({ sender = 'Người gửi lạ', 
 };
 
 function cancelSmsVoiceFlow({ keepSpeech = false } = {}) {
+  clearSmsVoicePromptEndTimer();
   smsVoiceFlowToken += 1;
   smsVoiceFlowActive = false;
   smsVoiceStage = null;
@@ -2341,6 +2364,7 @@ smsDemoDialog.addEventListener('cancel', (event) => {
 
 function endSmsVoiceFlow(flowToken) {
   if (flowToken !== smsVoiceFlowToken) return null;
+  clearSmsVoicePromptEndTimer();
   smsVoiceFlowToken += 1;
   smsVoiceFlowActive = false;
   smsVoiceStage = null;

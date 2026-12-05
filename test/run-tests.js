@@ -439,7 +439,7 @@ console.log('================================================================\n'
     !app.includes('keyboardDictationBtn') &&
     !app.includes('micro trên bàn phím') &&
     !app.includes('iPhone') &&
-    html.includes('src="app.js?v=android-native-tts-message-alert-v1"') &&
+    html.includes('src="app.js?v=android-sms-voice-fallback-v1"') &&
     !css.includes('#keyboardDictationBtn[hidden]');
   const hasAndroidAudioAndBackgroundAlerts =
     app.includes('function hasNativeSpeechOutput()') &&
